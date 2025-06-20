@@ -2,10 +2,10 @@
 
 ## Requirements
 
-* **PostgreSQL or MySQL**
+* **PostgreSQL**
 * **Redis:** message queue for the backend jobs
 * **Memcache:** Caches ESI requests (can used Redis for this too with django-redis and skip Memcache)
-* **Python 2.7**
+* **Python 3.7**
 * **Virtualenv**
 
 And of course a WSGI server to serve the content but I'll leave that up to you. If you're unfamiliar with that then [this tutorial](http://uwsgi-docs.readthedocs.io/en/latest/tutorials/Django_and_nginx.html) should give you all the info you're looking for. For testing purposes, running `./manage.py 0:80` will for now.
@@ -16,12 +16,11 @@ And of course a WSGI server to serve the content but I'll leave that up to you. 
 First we need to create a virtualenv to run the application.
 
 * Create a folder to install the auth system into
-* Go to the folder and run `virtualenv -p python2.7 .`
+* Go to the folder and run `virtualenv -p python3.7 .`
 * `source bin/activate`
-* Clone the repo by running `git clone https://github.com/skyride/avrse-auth`
+* Clone the repo by running `git clone https://github.com/JacquelinMorrissette/avrse-auth`
 * `cd avrse-auth`
 * `pip install -r requirements.txt` If this generates any errors it'll just be because of missing packages on your server you can install with apt/yum/etc. If you get an error with zeroc-ice (the library used to talk to mumble) try `sudo apt-get install libssl-dev`
-* If using MySQL: `pip install MySQL-python`
 * If using PostgreSQL: `pip install psycopg2`
 * `cp avrseauth/local_settings.sample.py avrseauth/local_settings.py`
 * `cp eveauth/config.yaml.sample eveauth/config.yaml`
@@ -98,15 +97,9 @@ This is the main settings file you'll be editing. Let's go through all the setti
 * **ESI_URL:** The URL used for all ESI requests
 * **ESI_DATASOURCE:** don't touch this
 * **ESI_RETRIES:** don't touch this
-* **MUMBLE_HOST:** The host for your mumble server. **If it's blank all mumble-related functionality is disabled, do this if you don't want to use mumble**
-* **MUMBLE_PORT:** The standard connect port for mumble
-* **MUMBLE_ACCESS_LEVEL:** The access level required to connect to mumble
-* **MUMBLE_AUTO_AFK:** Enables the auto-afk drag script. If a user has been deafened for more than MUMBLE_AFK_DELAY in minutes or inactive for 2hrs, they are automatically dragged to the channel ID specified in MUMBLE_AUTO_AFK_CHANNEL.
-* **MUMBLE_AUTO_AFK_DELAY:** see above
-* **MUMBLE_AUTO_AFK_CHANNEL:** see above
 * **FORUM_ADDRESS:** The address of the IPB forum. **If this is blank all forum functionality is disabled. Do this if you don't want to use forum integration.**
 * **FORUM_ACCESS_GROUPS:** The group IDs to assign for each access level
-* **members/blues:** This is a list of alliance/corp/character ids that are valid for each access level. For example if GOTG were using this auth system, you would add the alliance IDs for Darkness/Slyce/etc to members, then possibly friendly Pure Blind entities as blues. If someone is in both members and blues, members will take priority.
+* **members/blues:** This is a **list of alliance/corp/character ids** that are valid for each access level. For example if GOTG were using this auth system, you would add the alliance IDs for Darkness/Slyce/etc to members, then possibly friendly Pure Blind entities as blues. If someone is in both members and blues, members will take priority. 
 
 ### eveauth/config.yaml
 
@@ -161,6 +154,6 @@ I'll leave it to you to decide how to how run these, but in short there's a few 
 
 Celery is the main task runner that handles all the account checking/API scraping. With the exception of the inline update when you first add a character, all API requests are run through this. It's highly resilient and won't crash, but you should pay attention to it's logs to make sure API requests are going through. This where you'll see errors if there's a problem.
 
-`celery worker -A avrseauth -B -c 8`
+`celery -A avrseauth worker -B -c 8`
 
 The -c parameter is how many threads to run. Anything from 4-16 is a good number. 8 is a good place to start.
