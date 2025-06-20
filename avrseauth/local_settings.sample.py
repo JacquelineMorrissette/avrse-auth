@@ -9,8 +9,12 @@ AUTH_NAME = "AVRSE Auth"
 
 DATABASES = {
     'default': {
-        'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': os.path.join(BASE_DIR, 'db.sqlite3'),
+        'ENGINE': 'django.db.backends.postgresql',
+        'NAME': 'avrseauth_db',
+        'USER': 'avrseauth_user',
+        'PASSWORD': 'your_secure_password',
+        'HOST': 'localhost',
+        'PORT': '5432',
     }
 }
 
@@ -35,6 +39,7 @@ SOCIAL_AUTH_CHARACTER_AUTH_SECRET = ""
 # Leave blank if you don't want to use discord
 SOCIAL_AUTH_DISCORD_KEY = ""
 SOCIAL_AUTH_DISCORD_SECRET = ""
+SOCIAL_AUTH_DISCORD_SCOPE = ['identify']
 DISCORD_BOT_TOKEN = ""
 DISCORD_INVITE_KEY = ""
 DISCORD_ACCESS_LEVEL = 2
@@ -59,6 +64,7 @@ FORUM_ACCESS_GROUPS = [
     3,      # Members
 ]
 
+# Use the character, alliance, or corp IDs
 members = {
     "alliances": [
     ],

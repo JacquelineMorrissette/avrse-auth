@@ -71,46 +71,55 @@ class BotCommands:
         return Region.objects.filter(
             name__istartswith=self.search
         )
-
-    def reply_chunked(self, reply):
-        if len(self.monowrap(reply)) < 2000:
-            self.event.reply(self.monowrap(reply))
+    
+    def command_help(self, admin):
+        if not admin:
+            return self.monowrap(
+                '"!evetime" List current EveTime\n'
+                '"!fatigue" List the fatigue for a specific character\n'
+                '"!help" List all available functions\n'
+                '"!locate <partial character name>" Locate a specific character\n'
+                '"!range <partial system name>" Generate Dotland ranges for different ships\n'
+                '"!strip <partial character name>" Count the number of extractors it would take to strip your toon down\n'
+                '"!wallet" Show the total amount of isk accross characters\n'
+            )
         else:
-            lines = reply.split("\n")
-            out = ""
-            while len(lines) > 0:
-                cur = lines.pop(0)
-                test = "%s\n%s" % (
-                    out,
-                    cur
+            return self.monowrap(                
+                '"!alts" List all alts associated with your main\n'
+                '"!dictors" List all characters in dictors in kspace\n'
+                '"!evetime" List current EveTime\n'
+                '"!fatigue" List the fatigue for a specific character\n'
+                '"!help" List all available functions\n'
+                '"!jcs" List characters who can jumpclone to a specified system\n'
+                '"!locate" Locate a specific character\n'
+                '"!range" Generate Dotland ranges for different ships\n'
+                '"!sabrefeed" Number of sabres fed over the last 30 and 90 days\n'
+                '"!sabres" List all characters in dictors in kspace\n'
+                '"!strip" Count the number of extractors it would take to strip your toon down\n'
+                '"!supers" List all characters in Supers\n'
+                '"!wallet" Show the total amount of isk accross characters\n'
+                '"!whoin" Check which characters are in a system, region, constellation\n'
+                '"!whoinrange" Check which characters are in range of a system\n'
                 )
-                if len(self.monowrap(test)) < 1998:
-                    out = test
-                else:
-                    self.event.reply(self.monowrap(out))
-                    out = cur
-            self.event.reply(self.monowrap(out))
-            
-            
-    def strip(self, admin=False):
+                        
+    def strip(self, admin=False): # Done
         if admin:
             chars = self.get_all_chars()
         else:
             chars = self.get_personal_chars()
 
-        if self.search == "":
-            self.event.reply(
-                self.monowrap(
-                    "!strip <partial character name>"
+        char_count = chars.count()
+
+        if not self.search:
+            return self.monowrap(
+                    "Useage: !strip <partial character name>"
                 )
-            )
 
-        elif chars.count() == 0:
-            self.event.reply("No Characters Found")
+        elif char_count == 0:
+            return self.monowrap("No Characters Found")
 
-        elif chars.count() > 1:
-            self.event.reply(
-                self.monowrap(
+        elif char_count > 1:         
+                return self.monowrap(
                     "Multiple Chars Found:\n%s" % (
                         ", ".join(
                             map(lambda x: x.name,
@@ -124,7 +133,6 @@ class BotCommands:
                         )
                     )
                 )
-            )
 
         else:
             char = chars.first()
@@ -133,36 +141,26 @@ class BotCommands:
             if injectors < 0:
                 injectors = 0
             
-            self.event.reply(
+            return self.monowrap(
                 "**%s**: %s Injectors (%s ISK)" % (
                     char.name,
                     intcomma(
                         injectors
                     ),
                     intcomma(
-                        injectors * \
-                        (
-                            Type.objects.get(
-                                id=40520
-                            ).sell \
-                            - \
-                             Type.objects.get(
-                                id=40519
-                            ).sell
-                        )
+                        injectors * float(Type.objects.get(id=40520).sell) - float(Type.objects.get(id=40519).sell)
                     )
                 )
             )
 
 
-    def kills(self):
+    def kills(self): # Done
         user = self.get_user()
-        if self.search == "":
-            user = self.user
+        if not self.search:
+            return self.monowrap("Usage: !kills <partial charcter name>")
 
         if user is None:
-            self.reply_chunked("No characters found")
-            return
+            return self.monowrap("No characters found")
 
         chars = user.characters.all()
         last30 = Kill.objects.filter(
@@ -175,16 +173,13 @@ class BotCommands:
             date__gte=timezone.now() - timedelta(days=90)
         ).distinct().count()
 
-        self.event.reply(
-            self.monowrap(
-                "Kills for %s\nLast 30 Days: %s\nLast 90 Days: %s" % (
-                    user.profile.character.name,
-                    last30,
-                    last90
-                )
+        return self.monowrap(
+            "Kills for %s\nLast 30 Days: %s\nLast 90 Days: %s" % (
+                user.profile.character.name,
+                last30,
+                last90
             )
         )
-
 
     def sabrefeed(self):
         last30 = Kill.objects.filter(
@@ -199,17 +194,35 @@ class BotCommands:
             date__gte=timezone.now() - timedelta(days=90)
         ).count()
 
-        self.event.reply(
-            self.monowrap(
-                "Sabre losses\nLast 30 Days: %s\nLast 90 Days: %s" % (
-                    last30,
-                    last90
-                )
+        return self.monowrap(
+            "Sabre losses\nLast 30 Days: %s\nLast 90 Days: %s" % (
+                last30,
+                last90
             )
         )
 
+    def jump_range(self): # done
+        system = self.get_system()
+        if not self.search:
+            return self.monowrap("Usage: !range <partial system>")
+        if system.count() > 1:
+            return self.monowrap(
+                "```Multiple Systems Found:\n%s```" % (
+                    ", ".join("%s (%s)" % (x.name, x.region.name) for x in system.all())
+                )
+            )
+        elif system.count() == 1:
+            system = system.first()
+            return self.monowrap(
+                "\n".join([
+                    f"http://evemaps.dotlan.net/range/Redeemer,5/{system.name.replace(' ', '_')}",
+                    f"http://evemaps.dotlan.net/range/Archon,5/{system.name.replace(' ', '_')}",
+                    f"http://evemaps.dotlan.net/range/Aeon,5/{system.name.replace(' ', '_')}"
+                ])
+            )
 
-    def supers(self):
+
+    def supers(self): # Done
         chars = Character.objects.filter(
             owner__isnull=False,
             ship__group_id__in=supers
@@ -236,14 +249,15 @@ class BotCommands:
                     ]
                 )
 
-            self.reply_chunked(
+            return self.monowrap(
                 "All Supers\n%s" % (
                     AsciiTable(table).table
                 )
             )
+        else:
+            return self.monowrap("No supers")
 
-
-    def sabres(self):
+    def sabres(self): # Done
         chars = Character.objects.filter(
             owner__isnull=False,
             ship__group_id=541,
@@ -270,20 +284,26 @@ class BotCommands:
                     ]
                 )
 
-            self.reply_chunked(
+            return self.monowrap(
                 "All Dictors in k-space\n%s" % (
                     AsciiTable(table).table
                 )
             )
+        else:
+            return self.monowrap(
+                "No sabres/dictors in K-space"
+            )
 
-
-    def whoin(self):
+    def whoin(self): # Done
         # Check for location
         system = self.get_system()
         constellation = self.get_constellation()
         region = self.get_region()
 
         chars = None
+        if not self.search:
+            return self.monowrap("Usage: !whoin <partial target system, constellation, region>")
+        
         if system.count() == 1:
             location = system.first()
             chars = Character.objects.filter(
@@ -300,8 +320,8 @@ class BotCommands:
                 system__constellation=location
             )
         else:
-            self.reply_chunked("No such system, constellation or region found")
-            return
+            return self.monowrap("No such system, constellation or region found")
+            
 
         if chars != None:
             table = [["Owner", "Char", "Ship", "System", "Fatigue"]]
@@ -325,14 +345,14 @@ class BotCommands:
                 )
 
             if location.__class__.__name__ == "Region":
-                self.reply_chunked(
+                return self.monowrap(
                     "Characters in Region %s \n%s" % (
                         location.name,
                         AsciiTable(table).table
                     )
                 )
             else:
-                self.reply_chunked(
+                return self.monowrap(
                     "Characters in %s %s (%s)\n%s" % (
                         location.__class__.__name__,
                         location.name,
@@ -342,14 +362,17 @@ class BotCommands:
                 )
 
 
-    def whoinrange(self):
+    def whoinrange(self): # done
         target = self.get_system()
+        if not target:
+            return self.monowrap("No such system found")
+
         if target != None:
             target = target.first()
 
-            if target is None:
-                self.reply_chunked("No such system found")
-                return
+            if not self.search:
+                return self.monowrap("Usage: !whoinrange <partial target system>")
+                
 
             chars = Character.objects.filter(owner__isnull=False)
             table = [["Owner", "Char", "Ship", "System", "Range", "Fatigue"]]
@@ -375,7 +398,7 @@ class BotCommands:
                             ]
                         )
 
-            self.reply_chunked(
+            return self.monowrap(
                 "Characters in range of %s (%s)\n%s" % (
                     target.name,
                     target.region.name,
@@ -384,11 +407,15 @@ class BotCommands:
             )
 
 
-    def jcs(self):
+    def jcs(self): # done
         target = self.get_system()
         target = target.first()
+
+        if not self.search:
+            return self.monowrap("Usage: !jcs <partial target system>")
+
         if target is None:
-            self.reply_chunked("No such system found")
+            return self.monowrap("No such system found")
 
         if target is not None:
             chars = Character.objects.filter(
@@ -412,7 +439,7 @@ class BotCommands:
                     ]
                 )
 
-            self.reply_chunked(
+            return self.monowrap(
                 "Characters ready to JC to %s (%s)\n%s" % (
                     target.name,
                     target.region.name,
@@ -421,88 +448,74 @@ class BotCommands:
             )
 
 
-    def alts(self):
+    def alts(self): # Done
         user = self.get_user()
 
         if user is not None:
-            self.event.reply(
-                self.monowrap(
-                    "Alts of %s\n%s" % (
-                        user.profile.character.name,
-                        ", ".join(
-                            user.characters.all().values_list('name', flat=True)
-                        )
+            return self.monowrap(
+                "Alts of %s\n%s" % (
+                    user.profile.character.name,
+                    ", ".join(
+                        user.characters.all().values_list('name', flat=True)
                     )
                 )
             )
         else:
-            self.event.reply(
-                self.monowrap(
-                    "No characters found"
-                )
-            )
+            return self.monowrap("No characters found")
 
 
-    def locate(self, admin=False):
+    def locate(self, admin=False): # Done
         if admin:
             chars = self.get_all_chars()
         else:
             chars = self.get_personal_chars()
 
+        if not self.search:
+            return self.monowrap("Usage: !locate <partial character name>")
+
         if chars.count() == 0:
-            self.reply_chunked("No such character found")
-            return
+            return self.monowrap("No such character found")
 
         char = chars.first()
-        self.reply_chunked("I found your scum sucker %s, they're in %s in %s in a %s" % (char.name, char.system.name, char.system.region.name, char.ship.name))
+        return self.monowrap(
+            "I found your scum sucker %s, they're in %s in %s in a %s" % (
+                char.name,
+                char.system.name,
+                char.system.region.name,
+                char.ship.name
+            )
+        )
 
 
-    def fatigue(self, admin=False):
+    def fatigue(self, admin=False): # Done
         if admin:
             chars = self.get_all_chars()
         else:
             chars = self.get_personal_chars()
 
         if self.search == "":
-            self.event.reply(
-                self.monowrap(
-                    "!fatigue <partial character name>"
+            return self.monowrap("Usage: !fatigue <partial character name>")
+
+        if chars.count() == 0:
+            return self.monowrap("No such character Found")
+
+        if chars.count() > 1:
+            filtered = chars.filter(
+                Q(corp__id__in=members['corps']) |
+                Q(alliance__id__in=members['alliances']) |
+                Q(corp__id__in=blues['corps']) |
+                Q(alliance__id__in=blues['alliances'])
+            ).all()
+
+            return self.monowrap(
+                "Multiple Chars Found:\n%s" % (
+                    ", ".join(x.name for x in filtered)
                 )
             )
 
-        elif chars.count() == 0:
-            self.event.reply("No such character Found")
+        char = chars.first()
+        return "**%s**: %s" % (
+            char.name,
+            char.fatigue_text()
+        )
 
-        elif chars.count() > 1:
-            self.event.reply(
-                self.monowrap(
-                    "Multiple Chars Found:\n%s" % (
-                        ", ".join(
-                            map(lambda x: x.name,
-                                chars.filter(
-                                    Q(corp__id__in=members['corps'])
-                                    | Q(alliance__id__in=members['alliances'])
-                                    | Q(corp__id__in=blues['corps'])
-                                    | Q(alliance__id__in=blues['alliances'])
-                                ).all()
-                            )
-                        )
-                    )
-                )
-            )
-
-        else:
-            char = chars.first()
-            self.event.reply(
-                "**%s**: %s" % (
-                    char.name,
-                    char.fatigue_text()
-                )
-            )
-
-    def setmessage(self):
-        key = tokens[0]
-        value = " ".join(tokens[1:])
-
-        print key
-        print value

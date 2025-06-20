@@ -90,7 +90,7 @@ class ESI():
         r = method(full_url, data=data, headers=self._bearer_header())
         print(r.status_code)
         # If we got a 403 error its an invalid token, try to refresh the token and try again
-        if r.status_code == 403:
+        if r.status_code == 403 or r.status_code == 401:
             if self._refresh_access_token():
                 r = method(full_url, data=data, headers=self._bearer_header())
                 # If the status code is still 403 then we fail the request

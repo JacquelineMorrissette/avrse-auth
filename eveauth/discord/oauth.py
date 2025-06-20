@@ -3,13 +3,12 @@ from social_core.backends.oauth import BaseOAuth2
 import requests
 
 
-# Discord Social Core Authentication
 class DiscordOAuth2(BaseOAuth2):
     """Discord OAuth authentication backend"""
     name = 'discord'
-    BASE_URL = "https://discordapp.com/api"
-    AUTHORIZATION_URL = "%s/oauth2/authorize" % BASE_URL
-    ACCESS_TOKEN_URL = "%s/oauth2/token" % BASE_URL
+    BASE_URL = "https://discord.com/api"  # ✅ Updated domain
+    AUTHORIZATION_URL = f"{BASE_URL}/oauth2/authorize"
+    ACCESS_TOKEN_URL = f"{BASE_URL}/oauth2/token"
     ACCESS_TOKEN_METHOD = 'POST'
     REDIRECT_STATE = False
     SCOPE_SEPARATOR = ' '
@@ -27,6 +26,7 @@ class DiscordOAuth2(BaseOAuth2):
     def user_data(self, access_token, *args, **kwargs):
         """Loads user data from service"""
         headers = {
-            "Authorization": "Bearer %s" % access_token
+            "Authorization": f"Bearer {access_token}"
         }
-        return requests.get("%s/users/@me" % self.BASE_URL, headers=headers).json()
+        return requests.get(f"{self.BASE_URL}/users/@me", headers=headers).json()
+    

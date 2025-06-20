@@ -1,169 +1,148 @@
+from asgiref.sync import sync_to_async
 import os, sys
 import django
 import traceback
-sys.path.append("../")
+import discord
+from discord.ext import commands
+import datetime
+
+sys.path.append("/home/jackie/avrse-auth")
 os.environ['DJANGO_SETTINGS_MODULE'] = 'avrseauth.settings'
 django.setup()
-
-from datetime import datetime
 
 from django.db.models import Q, Sum
 from django.conf import settings
 from django.contrib.humanize.templatetags.humanize import intcomma
 
-from disco.bot import Plugin
-from social_django.models import UserSocialAuth
-
 from eveauth.discord.commands import BotCommands
+from social_django.models import UserSocialAuth
 from sde.models import System
 
+intents = discord.Intents.default()
+intents.members = True
 
-class AuthPlugin(Plugin):
-    # Public commands
-    @Plugin.listen('MessageCreate')
-    def public_commands(self, event):
-        try:
-            tokens = event.content.split()
+bot = commands.Bot(command_prefix="!", intents=intents)
 
-            if tokens[0] == "!evetime":
-                event.reply(datetime.utcnow().strftime("EVETime: %H:%M:%S"))
+@bot.event
+async def on_ready():
+    print(f"Logged in as {bot.user} (ID: {bot.user.id})")
 
-            elif tokens[0] == "!range":
-                system = System.objects.filter(
-                    name__istartswith=" ".join(tokens[1:])
-                )
-                if system.count() > 1:
-                    event.reply(
-                        "```Multiple Systems Found:\n%s```" % (
-                            ", ".join(
-                                map(
-                                    lambda x: "%s (%s)" % (
-                                        x.name,
-                                        x.region.name
-                                    ),
-                                    system.all()
-                                )
-                            )
-                        )
-                    )
-                elif system.count() == 1:
-                    system = system.first()
-                    event.reply(
-                        "\n".join(
-                            [
-                                "http://evemaps.dotlan.net/range/Redeemer,5/%s" % system.name.replace(" ", "_"),
-                                "http://evemaps.dotlan.net/range/Archon,5/%s" % system.name.replace(" ", "_"),
-                                "http://evemaps.dotlan.net/range/Aeon,5/%s" % system.name.replace(" ", "_")
-                            ]
-                        )
-                    )
-        except:
-            traceback.print_exc()
+@bot.event
+async def on_message(message):
+    if message.author.bot:
+        return
 
-    # FC Tools
-    @Plugin.listen('MessageCreate')
-    def fc_commands(self, event):
-        try:
-            # Tokenise commands        
-            tokens = event.content.split()
-            if tokens[0].startswith("!"):
-                user = self._get_social(event.member.id).user
-                commands = BotCommands(tokens, user, event)
+    try:
+        tokens = message.content.split()
+        if not tokens:
+            return
 
-                # Authenticated commands
-                if tokens[0] == "!wallet":
-                    wallet = user.characters.aggregate(Sum('wallet'))
-                    event.reply(
-                        "%s ISK" % (
-                            intcomma(wallet['wallet__sum'])
-                        )
-                    )
-                elif tokens[0].lower() == "!kills":
-                    commands.kills()
-                elif tokens[0].lower() == "!sabrefeed":
-                    commands.sabrefeed()
+        # TODO: Move thses to commands
+        if tokens[0] == "!evetime":
+            await message.channel.send(datetime.datetime.now(datetime.timezone.utc).strftime("EVETime: %H:%M:%S"))
 
-                admin = user.groups.filter(name="FC").exists()
-                # Admin only commands
-                if admin:
-                    if tokens[0].lower() == "!fatigue":
-                        commands.fatigue(admin=True)
-                    elif tokens[0].lower() == "!alts":
-                        commands.alts()
-                    elif tokens[0].lower() == "!whoin":
-                        commands.whoin()
-                    elif tokens[0].lower() == "!whoinrange":
-                        commands.whoinrange()
-                    elif tokens[0].lower() == "!supers":
-                        commands.supers()
-                    elif tokens[0].lower() == "!sabres" or tokens[0].lower() == "!dictors":
-                        commands.sabres()
-                    elif tokens[0].lower() == "!strip":
-                        commands.strip(admin=True)
-                    elif tokens[0].lower() == "!jcs":
-                        commands.jcs()
-                    elif tokens[0].lower() == "!locate":
-                        commands.locate(admin=True)
-                    elif tokens[0].lower() == "!setmessage":
-                        commands.setmessage()
+        social = await _get_social(message.author.id)
+        if not social:
+            return
 
-                # public commands with limitations
-                else:
-                    if tokens[0].lower() == "!fatigue":
-                        commands.fatigue(admin=False)
-                    elif tokens[0].lower() == "!strip":
-                        commands.strip(admin=False)
-                    elif tokens[0].lower() == "!locate":
-                        commands.locate(admin=False)
-        except:
-            traceback.print_exc()
+        user = await sync_to_async(lambda: social.user, thread_sensitive=True)()
+        bot_commands = BotCommands(tokens, user, message)
 
+        admin = await _is_admin(user)
 
-    # Handle guild member joins
-    @Plugin.listen('GuildMemberAdd')
-    def guild_member_join(self, event):
-        try:
-            # Kick the user if they aren't authed
-            social = self._get_social(event.member.id)
-            if not social:
-                if event.member.id not in settings.DISCORD_ALLOWED_BOTS:
-                    return
-                else:
-                    event.member.kick()
+        if tokens[0].startswith("!"):
+            if tokens[0].lower() == "!help":
+                response = await sync_to_async(lambda: bot_commands.command_help(admin=admin), thread_sensitive=True)()
+                await message.channel.send(response)
+            elif tokens[0].lower() == "!fatigue":
+                response = await sync_to_async(lambda: bot_commands.fatigue(admin=admin), thread_sensitive=True)()
+                await message.channel.send(response)
+            elif tokens[0].lower() == "!range":
+                response = await sync_to_async(bot_commands.jump_range, thread_sensitive=True)()
+                await message.channel.send(response)
+            elif tokens[0].lower() == "!alts" and admin:
+                response = await sync_to_async(bot_commands.alts, thread_sensitive=True)()
+                await message.channel.send(response)
+            elif tokens[0].lower() == "!whoin" and admin:
+                response = await sync_to_async(bot_commands.whoin, thread_sensitive=True)()
+                await message.channel.send(response)
+            elif tokens[0].lower() == "!whoinrange" and admin:
+                response = await sync_to_async(bot_commands.whoinrange, thread_sensitive=True)()
+                await message.channel.send(response)
+            elif tokens[0].lower() == "!supers" and admin:
+                response = await sync_to_async(bot_commands.supers, thread_sensitive=True)()
+                await message.channel.send(response)
+            elif tokens[0].lower() in ("!sabres", "!dictors") and admin:
+                response = await sync_to_async(bot_commands.sabres, thread_sensitive=True)()
+                await message.channel.send(response)
+            elif tokens[0].lower() == "!sabrefeed" and admin:
+                response = await sync_to_async(bot_commands.sabrefeed, thread_sensitive=True)()
+                await message.channel.send(response)
+            elif tokens[0].lower() == "!strip":
+                response = await sync_to_async(lambda: bot_commands.strip(admin=admin), thread_sensitive=True)()
+                await message.channel.send(response)
+            elif tokens[0].lower() == "!jcs" and admin:
+                response = await sync_to_async(bot_commands.jcs, thread_sensitive=True)()
+                await message.channel.send(response)
+            # elif tokens[0].lower() == "!kills" and admin:
+            #     response = await sync_to_async(bot_commands.kills, thread_sensitive=True)()
+            #     await message.channel.send(response)
+            elif tokens[0].lower() == "!locate":
+                response = await sync_to_async(lambda: bot_commands.locate(admin=admin), thread_sensitive=True)()
+                await message.channel.send(response)
 
-            # Set their nickname to their EVE Character
-            event.member.set_nickname(social.user.profile.character.name[:32])
+    except Exception:
+        traceback.print_exc()
 
-            # Set corp role
-            event.member.add_role(self._get_role(event.guild, social.user.profile.corporation.ticker))
+    # await bot.process_commands(message)  # disabled to avoid CommandNotFound spam for custom handlers
 
-            # Set regular group roles
-            groups = social.user.groups.exclude(
-                Q(name__startswith="Corp: ") | Q(name__startswith="Alliance: ")
-            ).all()
-            for group in groups:
-                event.member.add_role(self._get_role(event.guild, group.name))
+# TODO: Move to commands.py
+@bot.command()
+async def wallet(ctx):
+    try:
+        social = await _get_social(ctx.author.id)
+        user = await sync_to_async(lambda: social.user, thread_sensitive=True)()
+        wallet = await sync_to_async(lambda: user.characters.aggregate(Sum('wallet')), thread_sensitive=True)()
+        await ctx.send("%s ISK" % intcomma(wallet['wallet__sum']))
+    except Exception:
+        traceback.print_exc()
 
-            # Set Access Level Group
-            access_level = ["Non-member", "Blue", "Member"][social.user.profile.level]
-            event.member.add_role(self._get_role(event.guild, access_level))
-        except:
-            traceback.print_exc()
+@bot.event
+async def on_member_join(member):
+    try:
+        social = await _get_social(member.id)
+        if not social:
+            if member.id not in settings.DISCORD_ALLOWED_BOTS:
+                return await member.kick()
+
+        await member.edit(nick=social.user.profile.character.name[:32])
+        await _ensure_role(member.guild, member, social.user.profile.corporation.ticker)
+
+        groups = social.user.groups.exclude(Q(name__startswith="Corp: ") | Q(name__startswith="Alliance: ")).all()
+        for group in groups:
+            await _ensure_role(member.guild, member, group.name)
+
+        access_level = ["Non-member", "Blue", "Member"][social.user.profile.level]
+        await _ensure_role(member.guild, member, access_level)
+
+    except Exception:
+        traceback.print_exc()
 
 
-    # Try to get the social object from a discord ID. Return None if not found
-    def _get_social(self, uid):
-        return UserSocialAuth.objects.filter(uid=uid).first()
+@sync_to_async(thread_sensitive=True)
+def _get_social(uid):
+    return UserSocialAuth.objects.filter(uid=uid).first()
+
+@sync_to_async(thread_sensitive=True)
+def _is_admin(user):
+    return user.groups.filter(name__in=["FC", "admin"]).exists()
+
+async def _ensure_role(guild, member, name):
+    role = discord.utils.get(guild.roles, name=name)
+    if not role:
+        role = await guild.create_role(name=name)
+    await member.add_roles(role)
 
 
-    # Get a role object from a string
-    def _get_role(self, guild, name):
-        # Check if the role already exists
-        for role in guild.roles.values():
-            if role.name == name:
-                return role
-
-        # It doesn't so lets make it
-        role = guild.create_role()
-        self.client.api.guilds_roles_modify(guild.id, role.id, name=name)
-        return role
+if __name__ == "__main__":
+    bot.run(settings.DISCORD_BOT_TOKEN)

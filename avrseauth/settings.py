@@ -18,7 +18,16 @@ DEBUG = False
 
 ALLOWED_HOSTS = ["*"]
 
-
+DATABASES = {
+    'default': {
+        'ENGINE': 'django.db.backends.postgresql',
+        'NAME': 'avrseauth_db',
+        'USER': 'avrseauth_user',
+        'PASSWORD': 'your_secure_password',
+        'HOST': 'localhost',
+        'PORT': '5432',
+    }
+}
 # Application definition
 
 INSTALLED_APPS = [
