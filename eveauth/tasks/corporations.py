@@ -149,7 +149,7 @@ def update_corporation(corp_id):
                                 )
 
 
-        print "Updated structures for %s" % corp.name
+        print("Updated structures for %s" % corp.name)
 
     # Member Tracking
     director = corp.characters.filter(
@@ -196,4 +196,4 @@ def update_corporation(corp_id):
                     char.ship_id = member['ship_type_id']
                     char.save()
 
-        print "Updated %s members for %s" % (len(members), corp.name)
+        print("Updated %s members for %s" % (len(members), corp.name))

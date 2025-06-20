@@ -18,7 +18,7 @@ def spawn_groupupdates():
     for user in users:
         update_groups.delay(user.id)
 
-    print "Spawned group update tasks for %s users" % users.count()
+    print("Spawned group update tasks for %s users" % users.count())
     return users.count()
 
 
@@ -29,7 +29,7 @@ def update_groups(user_id):
     from .services import update_discord
 
     user = User.objects.get(id=user_id)
-    print "Updating groups for %s" % user.username
+    print("Updating groups for %s" % user.username)
     social = user.social_auth.filter(provider="eveonline").first()
 
     # Queue character updates

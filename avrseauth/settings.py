@@ -54,7 +54,7 @@ MIDDLEWARE = [
 
 AUTHENTICATION_BACKENDS = (
     'django.contrib.auth.backends.ModelBackend',
-    'social_core.backends.eveonline.EVEOnlineOAuth2',
+    'eveauth.social_auth.eveauth.EveOnlineCustomAuth',
     'eveauth.social_auth.characterauth.EVECharacterAuth',
     'eveauth.discord.oauth.DiscordOAuth2',
 )
@@ -127,7 +127,8 @@ AUTH_PASSWORD_VALIDATORS = [
 
 SOCIAL_AUTH_LOGIN_REDIRECT_URL = '/services/'
 SOCIAL_AUTH_CLEAN_USERNAMES = True
-
+SOCIAL_AUTH_EVEONLINE_REDIRECT_STATE = False
+SOCIAL_AUTH_CHARACTER_AUTH_REDIRECT_STATE = False
 SOCIAL_AUTH_CHARACTER_AUTH_LOGIN_REDIRECT_URL = '/characters/'
 
 SOCIAL_AUTH_EVEONLINE_SCOPE = [
@@ -135,26 +136,26 @@ SOCIAL_AUTH_EVEONLINE_SCOPE = [
 ]
 SOCIAL_AUTH_CHARACTER_AUTH_SCOPE = [
     "esi-assets.read_assets.v1",                        # SEE UR STUFF
+    "esi-assets.read_corporation_assets.v1",            # SEE UR CORP'S STUFF
     "esi-characters.read_corporation_roles.v1",         # SEE UR ROLES
     "esi-characters.read_fatigue.v1",                   # SEE UR SPACE AIDS
+    "esi-characters.read_notifications.v1",             # SEE UR NOTIFICATIONS
+    "esi-corporations.read_corporation_membership.v1",  # SEE UR CORP'S MEMBER LIST
+    "esi-corporations.read_divisions.v1",               # GET UR CORP'S DIVISION NAMES
+    "esi-corporations.read_structures.v1",              # SEE UR CORP'S STRUCTURES
+    "esi-corporations.read_standings.v1",               # SEE UR CORP'S STANDINGS
+    "esi-corporations.read_titles.v1",                  # SEE UR CORP'S TITLES
+    "esi-corporations.track_members.v1",                # SEE WHERE EVERYONE IN UR CORP IS
     "esi-clones.read_clones.v1",                        # SEE UR JUMP CLONES
     "esi-clones.read_implants.v1",                      # SEE UR IMPLANTS
     "esi-location.read_location.v1",                    # SEE WHERE UR AT
     "esi-location.read_online.v1",
     "esi-location.read_ship_type.v1",
     "esi-search.search_structures.v1",                  # SEE SHITADELS UR STUFF IS IN
-    "esi-universe.read_structures.v1",
     "esi-skills.read_skills.v1",                        # SEE UR SKILLS
     "esi-skills.read_skillqueue.v1",
+    "esi-universe.read_structures.v1",
     "esi-wallet.read_character_wallet.v1",              # SEE UR SPACE GOLD
-    "esi-corporations.read_structures.v1",              # SEE UR CORP'S STRUCTURES
-    "esi-corporations.read_standings.v1",               # SEE UR CORP'S STANDINGS
-    "esi-corporations.read_titles.v1",                  # SEE UR CORP'S TITLES
-    "esi-assets.read_corporation_assets.v1",            # SEE UR CORP'S STUFF
-    "esi-corporations.read_divisions.v1",               # GET UR CORP'S DIVISION NAMES
-    "esi-characters.read_notifications.v1",             # SEE UR NOTIFICATIONS
-    "esi-corporations.read_corporation_membership.v1",  # SEE UR CORP'S MEMBER LIST
-    "esi-corporations.track_members.v1",                # SEE WHERE EVERYONE IN UR CORP IS
 ]
 SOCIAL_AUTH_DISCORD_SCOPE = [
     "identify"
@@ -194,7 +195,7 @@ STATIC_ROOT = os.path.join(_PATH, 'static')
 # How many hours between rechecking user groups via API
 USER_UPDATE_DELAY = 1
 
-from kombu import Exchange, Queue
+from kombu.messaging import Exchange, Queue
 CELERY_DEFAULT_QUEUE = "medium"
 CELERY_QUEUES = [
     Queue('high', Exchange('high'), routing_key="high"),
@@ -246,25 +247,14 @@ CELERYBEAT_SCHEDULE = {
             'queue': 'high'
         }
     },
-    'purge_expired_templinks': {
-        'task': 'purge_expired_templinks',
-        'schedule': timedelta(seconds=5),
-        'options': {
-            'queue': 'high'
-        }
-    },
-    'mumble_afk_check': {
-        'task': 'mumble_afk_check',
-        'schedule': timedelta(seconds=5),
-        'options': {
-            'queue': 'high'
-        }
-    }
 }
 
 LOGIN_URL = "/"
 
-from local_settings import *
+from .local_settings import *
+
+DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
+
 
 # SDE Database
 DATABASES['sde'] = {

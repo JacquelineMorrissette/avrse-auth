@@ -8,8 +8,6 @@ from django.db.models import Sum
 from django.utils import timezone
 from django.utils.safestring import mark_safe
 
-from eveauth.tasks import get_server
-
 register = template.Library()
 
 
@@ -45,30 +43,6 @@ def pretty_time_delta(seconds):
         return '%dm %ds' % (minutes, seconds)
     else:
         return '%ds' % (seconds,)
-
-
-@register.filter(name="channel")
-def channel(id):
-    if settings.MUMBLE_HOST == "":
-        return "CHANNEL_NAME"
-
-    # Try cache
-    key = "murmur_channel_name:%s"
-    name = cache.get(key % id)
-    if name != None:
-        return name
-
-    # Populate cache
-    murmur = get_server()
-    channels = murmur.getChannels()
-    for channel in channels:
-        channel = channels[channel]
-        cache.set(key % channel.id, channel.name, 60)
-        if channel.id == id:
-            name = channel.name
-    murmur.ice_getCommunicator().destroy()
-
-    return name
 
 
 @register.filter(name="level")

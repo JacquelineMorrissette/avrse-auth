@@ -17,12 +17,13 @@ from django.db.models import Q
 from django.db import IntegrityError
 
 from eveauth.models import Templink, TemplinkUser, GroupApp
-from eveauth.tasks import purge_templink_users, update_groups, update_discord
+from eveauth.tasks import update_discord
 from eveauth.ipb import IPBUser
+from social_django.utils import load_strategy, load_backend
 
 
 def home(request):
-    if not request.user.is_authenticated():
+    if not request.user.is_authenticated:
         return render(request, "eveauth/home.html")
     else:
         return redirect(services)
@@ -33,14 +34,22 @@ def services(request):
     context = {
         "discord": request.user.social_auth.filter(provider="discord").first(),
         "invite_key": settings.DISCORD_INVITE_KEY,
-        "mumble_host": settings.MUMBLE_HOST,
-        "mumble_port": settings.MUMBLE_PORT,
         "forum_address": settings.FORUM_ADDRESS,
-        "mumble_access_level": settings.MUMBLE_ACCESS_LEVEL,
         "discord_access_level": settings.DISCORD_ACCESS_LEVEL
     }
 
     return render(request, "eveauth/services.html", context)
+
+
+def debug_backend(request):
+    strategy = load_strategy(request)
+    backend = load_backend(strategy, 'eveonline', redirect_uri=None)
+
+    print("Backend class:", backend.__class__)
+    print("Backend name:", backend.name)
+    print("REDIRECT_STATE setting (resolved):", backend.setting('REDIRECT_STATE'))
+
+    return HttpResponse("Done")
 
 
 @login_required
@@ -122,20 +131,6 @@ def toggle_theme(request):
         request.session['theme'] = "darkly"
 
     return HttpResponseRedirect(request.META.get('HTTP_REFERER', '/'))
-
-
-@login_required
-def update_mumble_password(request):
-    profile = request.user.profile
-
-    hasher = PBKDF2PasswordHasher()
-    password = request.POST.get("mumble_password")
-    password = hasher.encode(password, get_random_string(12))
-    profile.mumble_password = password
-
-    profile.save()
-    messages.success(request, 'Updated mumble password')
-    return redirect(services)
 
 
 @login_required

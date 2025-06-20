@@ -30,7 +30,7 @@ def spawn_price_updates(inline=False):
             update_prices(chunk)
         else:
             update_prices.delay(chunk)
-    print "Queued price updates"
+    print("Queued price updates")
 
 
 @app.task(name="update_prices", expires=86400)
@@ -51,7 +51,9 @@ def update_prices(item_ids):
             db_type.sell = item['sell']['percentile']
             db_type.save()
 
-    print "Price updates completed for %s:%s" % (
-        item_ids[0],
-        item_ids[-1]
+    print(
+        "Price updates completed for %s:%s" % (
+            item_ids[0],
+            item_ids[-1]
+        )
     )

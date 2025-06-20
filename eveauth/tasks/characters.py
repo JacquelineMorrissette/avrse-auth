@@ -14,7 +14,8 @@ from alerts.models import Webhook
 
 from avrseauth.celery import app
 
-from eveauth.esi import ESI, parse_api_date
+from eveauth.esi import parse_api_date
+from eveauth.esi import ESI
 from eveauth.models.asset import Asset
 from eveauth.models.alliance import Alliance
 from eveauth.models.character import Character
@@ -38,7 +39,7 @@ def spawn_character_location_updates():
     for char in chars:
         update_character_location.delay(char.id)
 
-    print "Spawned character location update tasks for %s chars" % chars.count()
+    print("Spawned character location update tasks for %s chars" % chars.count())
 
 
 @app.task(name="spawn_character_notification_updates", expires=300)
@@ -53,7 +54,7 @@ def spawn_character_notification_updates():
             update_character_notifications.delay(char.id)
             count = count + 1
 
-    print "Spawned notification updates for %s characters" % count
+    print("Spawned notification updates for %s characters" % count)
 
 
 @app.task(name="update_character", expires=3600)
@@ -182,7 +183,7 @@ def update_character(character_id):
             page = 1
             while True:
                 assets = api.get("/v3/characters/$id/assets/", get_vars={'page': page})
-                if len(assets) < 1:
+                if not assets:
                     break
 
                 for asset in assets:
@@ -279,7 +280,7 @@ def update_character(character_id):
                         type_id=implant
                     ).save()
 
-        print "Updated all info for character %s in %s seconds" % (db_char.name, time.time() - start_time)
+        print("Updated all info for character %s in %s seconds" % (db_char.name, time.time() - start_time))
 
 
 
@@ -299,7 +300,7 @@ def update_character_location(character_id):
 
     db_char.save()
 
-    print "Updated location info for character %s" % db_char.name
+    print("Updated location info for character %s" % db_char.name)
 
 
 @app.task(name="update_character_notifications", expires=300)
@@ -355,7 +356,7 @@ def update_character_notifications(character_id):
         #)
         #new = set(map(lambda x: x['notification_id'], notifications)) - existing
 
-        print "Updated notifications for character %s" % db_char.name
+        print("Updated notifications for character %s" % db_char.name)
 
 
 @app.task(name="spawn_kill_updates")
@@ -363,7 +364,7 @@ def spawn_kill_updates():
     chars = Character.objects.filter(owner__isnull=False)
     for char in chars.all():
         update_kills.delay(char.id)
-    print "Spawned kill updates for %s characters" % chars.count()
+    print("Spawned kill updates for %s characters" % chars.count())
 
 
 @app.task(name="update_kills")
@@ -396,7 +397,10 @@ def update_kills(char_id):
                                 Character.get_or_create(attacker['character_id'])
                             )
 
-    print "Added %s new kills for %s" % (
-        new,
-        char.name
+    print(
+        "Added %s new kills for %s" % (
+            new,
+            char.name
+        )
     )
+    

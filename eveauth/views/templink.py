@@ -15,7 +15,6 @@ from django.db.models import Q
 from django.db import IntegrityError
 
 from eveauth.models import Templink, TemplinkUser
-from eveauth.tasks import purge_templink_users
 
 
 
@@ -58,21 +57,6 @@ def templink_submit(request):
     templink.save()
 
     return redirect(templink_index)
-
-
-# Admin page link to disable templink
-@login_required
-@user_passes_test(lambda x: x.groups.filter(name="admin").exists())
-def templink_disable(request, id):
-    templink = Templink.objects.get(id=id)
-    templink.active = False
-    templink.save()
-
-    #CODE TO KICK PEOPLE GOES HERE
-    purge_templink_users(templink.id)
-
-    return redirect(templink_index)
-
 
 # Page the user lands on when they click a temp link
 def templink_landing(request, link):

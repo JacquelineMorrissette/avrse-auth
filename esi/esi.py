@@ -1,20 +1,32 @@
+import logging
 import requests
 import json
 
 from base64 import b64encode
-from urllib import urlencode
+from urllib.parse import urlencode
 from hashlib import sha256
 
 from django.core.cache import cache
 from django.conf import settings
 
 
+logger = logging.getLogger(__name__)
+
 # ESI Api wrapper
 class ESI():
     url = settings.ESI_URL
     datasource = settings.ESI_DATASOURCE
-    client_id = settings.SOCIAL_AUTH_EVEONLINE_KEY
-    secret_key = settings.SOCIAL_AUTH_EVEONLINE_SECRET
+
+    def __init__(self, client_id, secret_key):
+        if not client_id:
+            # Eve online key for login authentication 
+            self.client_id = settings.SOCIAL_AUTH_EVEONLINE_KEY
+        else:
+            self.client_id = client_id
+        if not secret_key:
+            self.secret_key = settings.SOCIAL_AUTH_EVEONLINE_SECRET
+        else:
+            self.secret_key = secret_key
 
     cache_time = 30
     token = None
@@ -45,22 +57,33 @@ class ESI():
 
 
     def request(self, url, data=None, method=requests.get, retries=0, get_vars={}, cache_time=None, debug=settings.DEBUG):
+        
         if cache_time == None:
             cache_time = self.cache_time
 
         # Do replacements
         full_url = self._replacements(url)
-
+        print(full_url)
+        print(self.token)
+        print(self.url)
+        print(self.client_id)
+        print(self.datasource)
         # Try request
         full_url = "%s%s?%s" % (self.url, full_url, self._get_variables(get_vars))
         if debug:
-            print full_url
-
+            print(full_url)
         # Check the cache for a response
         if self.token == None:
-            cache_key = sha256("%s:%s:%s" % (str(method), full_url, json.dumps(data))).hexdigest()
+            cache_key = sha256(("%s:%s:%s" % (str(method), full_url, json.dumps(data or {}))).encode()).hexdigest()
         else:
-            cache_key = sha256("%s:%s:%s:%s" % (str(method), self.token.extra_data['access_token'], full_url, json.dumps(data))).hexdigest()
+            cache_key = sha256((
+                "%s:%s:%s:%s" % (
+                    str(method),
+                    self.token.extra_data['access_token'],
+                    full_url,
+                    json.dumps(data or {})
+                )
+            ).encode()).hexdigest()
 
         if cache_time > 0:
             r = cache.get(cache_key)
@@ -99,9 +122,15 @@ class ESI():
             cache.set(cache_key, r.text, cache_time)
             return j
         else:
+            if debug:
+                print(f"[ESI] Request failed: {r.status_code} {r.reason}")
+                print(f"URL: {full_url}")
+                try:
+                    print(f"Response: {r.text}")
+                except Exception:
+                    pass
             cache.set(cache_key, json.dumps(None), cache_time)
             return None
-
 
     # Takes an ESIToken object as the constructor
     def __init__(self, token=None, fleet_id=None):
@@ -137,7 +166,8 @@ class ESI():
     # Refreshes the access token using the refresh token
     def _refresh_access_token(self):
         # Get the new access token
-        auth = b64encode("%s:%s" % (self.client_id, self.secret_key))
+        auth = b64encode(f"{self.client_id}:{self.secret_key}".encode("utf-8")).decode("utf-8")
+
         headers = {
             "Authorization": "Basic %s" % auth
         }
@@ -145,7 +175,7 @@ class ESI():
             "grant_type": "refresh_token",
             "refresh_token": self.token.extra_data['refresh_token']
         }
-        r = requests.post("https://login.eveonline.com/oauth/token", data=data, headers=headers)
+        r = requests.post("https://login.eveonline.com/v2/oauth/token", data=data, headers=headers)
 
         # If we get a 400 code, then the key has been deleted
         if r.status_code == 400:

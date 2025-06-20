@@ -9,4 +9,4 @@ class Templink(models.Model):
     active = models.BooleanField(default=True)
     expires = models.DateTimeField(null=True, db_index=True)
     created = models.DateTimeField(auto_now=True, db_index=True)
-    created_by = models.ForeignKey(User)
+    created_by = models.ForeignKey(User, on_delete=models.CASCADE)

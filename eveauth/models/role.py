@@ -4,7 +4,7 @@ from .character import Character
 
 
 class Role(models.Model):
-    character = models.ForeignKey(Character, related_name="roles")
+    character = models.ForeignKey(Character, related_name="roles", on_delete=models.CASCADE)
     name = models.CharField(max_length=128, db_index=True)
 
 

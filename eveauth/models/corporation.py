@@ -8,7 +8,7 @@ class Corporation(models.Model):
     id = models.IntegerField(primary_key=True)
     name = models.CharField(max_length=64)
     ticker = models.CharField(max_length=5)
-    group = models.ForeignKey(Group, null=True)
+    group = models.ForeignKey(Group, null=True, on_delete=models.SET_NULL)
     last_updated = models.DateTimeField(auto_now=True)
 
 

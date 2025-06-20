@@ -1,5 +1,6 @@
-import ujson
+import requests
 
+from django.conf import settings
 from django.core.management.base import BaseCommand
 
 from esi import swagger_json_file
@@ -10,10 +11,11 @@ class Command(BaseCommand):
     help = "Imports scopes from the swagger.json file and adds them to the database"
 
     def handle(self, *args, **options):
-        swagger = ujson.load(open(swagger_json_file))
+        response = requests.get(settings.ESI_URL)
+        data = response.json()
 
         # Add or update scopes as required
-        for name, description in swagger['securityDefinitions']['evesso']['scopes'].iteritems():
+        for name, description in data['securityDefinitions']['evesso']['scopes'].items():
             try:
                 db_scope = Scope.objects.get(name=name)
             except Scope.DoesNotExist:

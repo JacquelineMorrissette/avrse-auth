@@ -1,5 +1,3 @@
-from sets import Set
-
 from disco.api.client import APIClient
 from disco.api.http import Routes
 from django.conf import settings
@@ -46,7 +44,7 @@ class DiscordAPI:
         # Find roles we need to create
         guild_roles = self.api.guilds_roles_list(self.guild['id'])
         guild_roles_map = map(lambda x: x.name, guild_roles)
-        for role_name in Set(roles).difference(guild_roles_map):
+        for role_name in set(roles).difference(guild_roles_map):
             role = self.api.guilds_roles_create(self.guild['id'])
             self.api.guilds_roles_modify(self.guild['id'], role.id, name=role_name)
             guild_roles.append(role)

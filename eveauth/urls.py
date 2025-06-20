@@ -1,11 +1,13 @@
 from django.conf.urls import url
-from django.contrib.auth.views import logout
+from django.contrib.auth.views import LogoutView
+from django.urls import path
 
 from . import views
 
 urlpatterns = [
     url(r'^$', views.home, name="home"),
-    url(r'^logout/$', logout, {'next_page': "/"}, name="logout"),
+    url(r'^debug/$', views.debug_backend, name="debug"),
+    path('logout/', LogoutView.as_view(next_page='/'), name='logout'),
     url(r'^services/$', views.services, name="services"),
 
     url(r'^characters/$', views.characters_index, name="characters_index"),
@@ -19,7 +21,6 @@ urlpatterns = [
 
     url(r'^toggle_theme/$', views.toggle_theme, name="toggle_theme"),
 
-    url(r'^services/mumble/update_password/$', views.update_mumble_password, name="update_mumble_password"),
     url(r'^services/forum/update_password/$', views.update_forum_password, name="update_forum_password"),
 
     url(r'^ships/$', views.assets_index, name="assets_index"),
@@ -54,16 +55,6 @@ urlpatterns = [
     url(r'^logistics/structures/corp/([0-9]+)/([a-z]*)$', views.structures_list_corp, name="structures_list_corp"),
     url(r'^logistics/structures/system/([0-9]+)/([a-z]*)$', views.structures_list_system, name="structures_list_system"),
     url(r'^logistics/structures/([0-9]+)/state/([a-z]+)$', views.structures_fuelnotification_toggle, name="structures_fuelnotification_toggle"),
-
-    url(r'^mumble/$', views.mumbleadmin_index, name="mumbleadmin_index"),
-    url(r'^mumble/kick/([0-9]+)$', views.mumbleadmin_kick, name="mumbleadmin_kick"),
-
-    url(r'^mumble/templinks/$', views.templink_index, name="templink_index"),
-    url(r'^mumble/templinks/create/$', views.templink_create, name="templink_create"),
-    url(r'^mumble/templinks/submit/$', views.templink_submit, name="templink_submit"),
-    url(r'^mumble/templinks/disable/([0-9]+)$', views.templink_disable, name="templink_disable"),
-    url(r'^mumble/templinks/([0-9A-Za-z]+)/$', views.templink_landing, name="templink_landing"),
-    url(r'^mumble/templinks/([0-9A-Za-z]+)/submit$', views.templink_landing_submit, name="templink_landing_submit"),
 
     url(r'^settings/webhooks/$', views.settings_webhooks_index, name="settings_webhooks_index")
 ]

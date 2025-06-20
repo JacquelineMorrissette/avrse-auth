@@ -11,7 +11,7 @@ class GroupApp(models.Model):
 
     created = models.DateTimeField(auto_now=True, db_index=True)
 
-    accepted = models.NullBooleanField(default=None)
+    accepted = models.BooleanField(null=True, default=None)
     completed = models.DateTimeField(null=True, default=None)
     completed_by = models.ForeignKey(User, null=True, default=None, on_delete=models.CASCADE)
 

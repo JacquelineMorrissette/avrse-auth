@@ -4,7 +4,7 @@ import datetime
 import pytz
 
 from base64 import b64encode
-from urllib import urlencode
+from urllib.parse import urlencode
 from hashlib import sha256
 
 from django.core.cache import cache
@@ -49,7 +49,6 @@ class ESI():
             cache_time = self.cache_time
         return self.request(url, data=data, method=requests.delete, get_vars=get_vars, cache_time=cache_time, debug=debug)
 
-
     def request(self, url, data=None, method=requests.get, retries=0, get_vars={}, cache_time=None, debug=settings.DEBUG):
         if cache_time == None:
             cache_time = self.cache_time
@@ -59,14 +58,24 @@ class ESI():
 
         # Try request
         full_url = "%s%s?%s" % (self.url, full_url, self._get_variables(get_vars))
-        if debug:
-            print full_url
+        full_url = self._replacements(url)
 
+        # Try request
+        full_url = "%s%s?%s" % (self.url, full_url, self._get_variables(get_vars))
+        if debug:
+            print(full_url)
         # Check the cache for a response
         if self.token == None:
-            cache_key = sha256("%s:%s:%s" % (str(method), full_url, json.dumps(data))).hexdigest()
+            cache_key = sha256(("%s:%s:%s" % (str(method), full_url, json.dumps(data or {}))).encode()).hexdigest()
         else:
-            cache_key = sha256("%s:%s:%s:%s" % (str(method), self.token.extra_data['access_token'], full_url, json.dumps(data))).hexdigest()
+            cache_key = sha256((
+                "%s:%s:%s:%s" % (
+                    str(method),
+                    self.token.extra_data['access_token'],
+                    full_url,
+                    json.dumps(data or {})
+                )
+            ).encode()).hexdigest()
 
         if cache_time > 0:
             r = cache.get(cache_key)
@@ -79,7 +88,7 @@ class ESI():
 
         # Nope, no cache, hit the API
         r = method(full_url, data=data, headers=self._bearer_header())
-
+        print(r.status_code)
         # If we got a 403 error its an invalid token, try to refresh the token and try again
         if r.status_code == 403:
             if self._refresh_access_token():
@@ -105,6 +114,13 @@ class ESI():
             cache.set(cache_key, r.text, cache_time)
             return j
         else:
+            if debug:
+                print(f"[ESI] Request failed: {r.status_code} {r.reason}")
+                print(f"URL: {full_url}")
+                try:
+                    print(f"Response: {r.text}")
+                except Exception:
+                    pass
             cache.set(cache_key, json.dumps(None), cache_time)
             return None
 
@@ -143,25 +159,37 @@ class ESI():
     # Refreshes the access token using the refresh token
     def _refresh_access_token(self):
         # Get the new access token
-        auth = b64encode("%s:%s" % (self.client_id, self.secret_key))
+        auth = b64encode(f"{self.client_id}:{self.secret_key}".encode()).decode()
+
         headers = {
-            "Authorization": "Basic %s" % auth
+            "Authorization": f"Basic {auth}",
+            "Content-Type": "application/x-www-form-urlencoded",
         }
+
         data = {
             "grant_type": "refresh_token",
-            "refresh_token": self.token.extra_data['refresh_token']
+            "refresh_token": self.token.extra_data['refresh_token'],
         }
-        r = requests.post("https://login.eveonline.com/oauth/token", data=data, headers=headers)
 
-        # If we get a 400 code, then the key has been deleted
-        if r.status_code == 400:
-            #self.token.status = False
-            #self.token.save()
-            return False
+        try:
+            response = requests.post(
+                "https://login.eveonline.com/v2/oauth/token",
+                headers=headers,
+                data=data,
+                timeout=10
+            )
 
-        # Update the ESI token
-        r = json.loads(r.text)
-        self.token.extra_data['access_token'] = r['access_token']
-        self.token.save()
+            if response.status_code != 200:
+                print(f"Token refresh failed: {response.status_code} {response.text}")
+                return None
 
-        return True
+            r = json.loads(response.text)
+            self.token.extra_data['access_token'] = r['access_token']
+            self.token.extra_data['refresh_token'] = r.get('refresh_token', self.token.extra_data['refresh_token'])
+            self.token.extra_data['expires'] = r.get('expires_in', 1199)
+            self.token.save()
+            return True
+
+        except Exception as e:
+            print(f"Error during token refresh: {e}")
+            return None

@@ -1,1 +1,1 @@
-from oauth import *
+from eveauth.discord.oauth import *

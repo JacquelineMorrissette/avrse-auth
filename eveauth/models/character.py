@@ -9,6 +9,7 @@ from social_django.models import UserSocialAuth
 
 from sde.models import System, Type, Station
 
+from eveauth.esi import ESI
 from .corporation import Corporation
 from .alliance import Alliance
 
@@ -118,22 +119,22 @@ class Character(models.Model):
         else:
             return "Ready"
 
-
-
     @staticmethod
     def get_or_create(id):
-        from eveauth.esi import ESI
-
-        db_char = Character.objects.filter(id=id)
-        if len(db_char) == 0:
+        # Try to get the character from the database
+        try:
+            return Character.objects.get(id=id)
+        except Character.DoesNotExist:
+            # Fetch from ESI if not found
             api = ESI()
-            char = api.get("/v4/characters/%s/" % id)
-            db_char = Character(
-                id=id,
-                name=char['name']
-            )
-            db_char.save()
-        else:
-            db_char = db_char[0]
+            char_data = api.get(f"/v5/characters/{id}/")
+            print("Data: ", api.url)
+            if not char_data:
+                raise ValueError(f"Character {id} not found in ESI")
 
-        return db_char
+            # Create and return new character
+            return Character.objects.create(
+                id=id,
+                name=char_data['name']
+            )
+        

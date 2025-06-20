@@ -7,19 +7,19 @@ from sde.models import Type, System, Station
 
 class Asset(models.Model):
     id = models.BigIntegerField(primary_key=True)
-    character = models.ForeignKey(Character, related_name="assets", null=True, default=None)
-    corporation = models.ForeignKey(Corporation, related_name="assets", null=True, default=None)
-    parent = models.ForeignKey('self', null=True, default=None, db_constraint=False, related_name="items")
+    character = models.ForeignKey(Character, on_delete=models.CASCADE, related_name="assets", null=True, default=None)
+    corporation = models.ForeignKey(Corporation, on_delete=models.CASCADE, related_name="assets", null=True, default=None)
+    parent = models.ForeignKey('self', null=True, on_delete=models.SET_NULL,default=None, db_constraint=False, related_name="items")
 
-    type = models.ForeignKey(Type)
+    type = models.ForeignKey(Type, on_delete=models.PROTECT)
     flag = models.CharField(max_length=64, db_index=True)
 
     quantity = models.IntegerField(default=0)
     raw_quantity = models.IntegerField(default=0)
     singleton = models.BooleanField()
 
-    system = models.ForeignKey(System, null=True, default=None)
-    station = models.ForeignKey(Station, null=True, default=None)
+    system = models.ForeignKey(System, on_delete=models.SET_NULL, null=True, default=None)
+    station = models.ForeignKey(Station, on_delete=models.SET_NULL, null=True, default=None)
     name = models.CharField(max_length=64, null=True, default=None)
 
     def __str__(self):

@@ -21,7 +21,7 @@ from django.utils.timezone import now
 from eveauth.esi import ESI
 from eveauth.forms import GroupForm, GroupDetailsForm, CharacterVisibleToForm
 from eveauth.models import GroupApp, Character, Corporation, Alliance, Asset, Kill
-from eveauth.tasks import get_server, update_groups, spawn_groupupdates, update_discord
+from eveauth.tasks import update_groups, spawn_groupupdates, update_discord
 from eveauth.discord.api import DiscordAPI
 
 from sde.models import Type, Group as TypeGroup, System
@@ -177,16 +177,16 @@ def assetsearch_index(request):
 
     if types != "":
         assets = assets.filter(type__name__in=types.splitlines())
-        print assets
+        print(assets)
     if groups != "":
         assets = assets.filter(type__group__name__in=groups.splitlines())
-        print assets
+        print(assets)
     if systems != "":
         assets = assets.filter(system__name__in=systems.splitlines())
-        print assets
+        print(assets)
     if name != "":
         assets = assets.filter(name__icontains=name)
-        print assets
+        print(assets)
 
     assets = assets.filter(
         type__group__category_id=6
@@ -213,9 +213,6 @@ def assetsearch_index(request):
 @login_required
 @user_passes_test(lambda x: x.groups.filter(name="admin").exists())
 def registeredusers_index(request, page=1, order_by=""):
-    if order_by == None:
-        order_by = 'last_login'
-
     order_by_dict = {
         "name": "profile__character__name",
         "corp": "profile__corporation__name",
@@ -224,6 +221,9 @@ def registeredusers_index(request, page=1, order_by=""):
         "last_login": "-last_login",
         "chars": "-chars",
     }
+
+    if not order_by or order_by not in order_by_dict:
+        order_by = 'last_login'
 
     users = User.objects.prefetch_related(
         "profile",
@@ -236,6 +236,7 @@ def registeredusers_index(request, page=1, order_by=""):
         order_by_dict[order_by],
         "profile__corporation__name"
     ).all()
+
     paginator = Paginator(users, 40)
 
     context = {
@@ -244,7 +245,6 @@ def registeredusers_index(request, page=1, order_by=""):
     }
 
     return render(request, "eveauth/registeredusers_index.html", context)
-
 
 
 @login_required
@@ -459,38 +459,7 @@ def groupadmin_delete(request, id):
 
 @login_required
 @user_passes_test(lambda x: x.groups.filter(name="admin").exists())
-def mumbleadmin_index(request):
-    server = get_server()
-
-    context = {
-        "server": server,
-        "users": map(lambda x: x[1], server.getUsers().items())
-    }
-
-    o = render(request, "eveauth/mumbleadmin_index.html", context)
-    server.ice_getCommunicator().destroy()
-    return o
-
-
-
-@login_required
-@user_passes_test(lambda x: x.groups.filter(name="admin").exists())
-def mumbleadmin_kick(request, session_id):
-    server = get_server()
-    user = server.getUsers()[int(session_id)]
-    server.kickUser(int(session_id), "Kicked via web admin")
-    messages.success(request, 'Kicked %s from mumble' % user.name)
-
-    server.ice_getCommunicator().destroy()
-    return redirect(mumbleadmin_index)
-
-
-@login_required
-@user_passes_test(lambda x: x.groups.filter(name="admin").exists())
 def characteradmin_index(request, page=1, order_by=None):
-    if order_by == None:
-        order_by = "owner"
-
     order_by_dict = {
         "owner": "owner__username",
         "name": "name",
@@ -501,6 +470,9 @@ def characteradmin_index(request, page=1, order_by=None):
         "system": "system__name",
         "region": "system__region__name",
     }
+
+    if not order_by or order_by not in order_by_dict:
+        order_by = "owner"
 
     chars = Character.objects.filter(
         owner__isnull=False
@@ -514,6 +486,7 @@ def characteradmin_index(request, page=1, order_by=None):
         "system__name",
         "name"
     ).all()
+
     paginator = Paginator(chars, 40)
 
     context = {

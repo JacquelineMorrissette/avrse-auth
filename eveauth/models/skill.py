@@ -8,8 +8,8 @@ from sde.models import Type
 
 
 class Skill(models.Model):
-    character = models.ForeignKey(Character, related_name="skills")
-    type = models.ForeignKey(Type)
+    character = models.ForeignKey(Character, related_name="skills", on_delete=models.CASCADE)
+    type = models.ForeignKey(Type, on_delete=models.PROTECT)
     trained_skill_level = models.IntegerField()
     active_skill_level = models.IntegerField()
     skillpoints_in_skill = models.IntegerField()
@@ -20,8 +20,8 @@ class Skill(models.Model):
 
 
 class SkillTraining(models.Model):
-    character = models.ForeignKey(Character, related_name="training_skills")
-    type = models.ForeignKey(Type)
+    character = models.ForeignKey(Character, related_name="training_skills", on_delete=models.PROTECT)
+    type = models.ForeignKey(Type, on_delete=models.ForeignKey)
 
     start_sp = models.IntegerField(default=0)
     end_sp = models.IntegerField(default=0)

@@ -1,6 +1,6 @@
 from django.db import models
 
-from corporation import Corporation
+from .corporation import Corporation
 from sde.models import Station, Type, System
 
 
@@ -16,10 +16,10 @@ class Structure(models.Model):
     )
 
     id = models.BigIntegerField(primary_key=True)
-    corporation = models.ForeignKey(Corporation, related_name="structures")
-    type = models.ForeignKey(Type, related_name="structures")
-    station = models.OneToOneField(Station, related_name="corp_structure")
-    system = models.ForeignKey(System, related_name="structures")
+    corporation = models.ForeignKey(Corporation, related_name="structures", on_delete=models.CASCADE)
+    type = models.ForeignKey(Type, related_name="structures", on_delete=models.CASCADE)
+    station = models.OneToOneField(Station, related_name="corp_structure", on_delete=models.CASCADE)
+    system = models.ForeignKey(System, related_name="structures", on_delete=models.CASCADE)
     profile_id = models.IntegerField()
 
     state = models.CharField(max_length=64)
@@ -40,7 +40,7 @@ class Structure(models.Model):
 
 
 class Service(models.Model):
-    structure = models.ForeignKey(Structure, related_name="services")
+    structure = models.ForeignKey(Structure, related_name="services", on_delete=models.CASCADE)
     name = models.CharField(max_length=64)
     state = models.BooleanField(default=False)
 
