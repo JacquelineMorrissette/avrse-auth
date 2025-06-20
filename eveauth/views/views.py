@@ -89,7 +89,7 @@ def groups_leave(request, group_id):
 
     update_discord.delay(request.user.id)
 
-    return HttpResponseRedirect(request.META.get('HTTP_REFERER', '/'))
+    return HttpResponseRedirect(request.headers.get('referer', '/'))
 
 
 @login_required
@@ -102,7 +102,7 @@ def groups_join(request, group_id):
 
             update_discord(request.user.id)
 
-    return HttpResponseRedirect(request.META.get('HTTP_REFERER', '/'))
+    return HttpResponseRedirect(request.headers.get('referer', '/'))
 
 
 @login_required
@@ -118,7 +118,7 @@ def groups_apply(request, group_id):
 
             messages.success(request, "Applied to %s" % group.name)
 
-    return HttpResponseRedirect(request.META.get('HTTP_REFERER', '/'))
+    return HttpResponseRedirect(request.headers.get('referer', '/'))
 
 
 @login_required
@@ -130,7 +130,7 @@ def toggle_theme(request):
     else:
         request.session['theme'] = "darkly"
 
-    return HttpResponseRedirect(request.META.get('HTTP_REFERER', '/'))
+    return HttpResponseRedirect(request.headers.get('referer', '/'))
 
 
 @login_required

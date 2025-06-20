@@ -1,13 +1,13 @@
-from django.conf.urls import url
+from django.urls import path, re_path
 
 from . import views
 
 
 app_name = 'timerboard'
 urlpatterns = [
-    url(r'^$', views.index, name="index"),
-    url(r'^delete/([0-9]+)$', views.delete, name="delete"),
-    url(r'edit/([0-9]+)$', views.edit, name="edit"),
-    url(r'^add/$', views.add, name="add"),
-    url(r'^structure-calculator/$', views.structure_calculator, name="structure_calculator")
+    path('', views.index, name="index"),
+    re_path(r'^delete/([0-9]+)$', views.delete, name="delete"),
+    re_path(r'edit/([0-9]+)$', views.edit, name="edit"),
+    path('add/', views.add, name="add"),
+    path('structure-calculator/', views.structure_calculator, name="structure_calculator")
 ]

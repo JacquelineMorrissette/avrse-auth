@@ -253,7 +253,7 @@ def user_updategroups(request, id):
     update_groups.delay(id)
     user = User.objects.get(id=id)
     messages.success(request, "Triggered group update for %s" % user.profile.character.name)
-    return HttpResponseRedirect(request.META.get('HTTP_REFERER', '/'))
+    return HttpResponseRedirect(request.headers.get('referer', '/'))
 
 
 
@@ -262,7 +262,7 @@ def user_updategroups(request, id):
 def user_updategroups_all(request):
     users = spawn_groupupdates()
     messages.success(request, "Triggered updates for %s users" % users)
-    return HttpResponseRedirect(request.META.get('HTTP_REFERER', '/'))
+    return HttpResponseRedirect(request.headers.get('referer', '/'))
 
 
 
@@ -432,7 +432,7 @@ def groupadmin_app_complete(request, app_id, yesno):
     else:
         app.complete(False, request.user)
 
-    return HttpResponseRedirect(request.META.get('HTTP_REFERER', '/'))
+    return HttpResponseRedirect(request.headers.get('referer', '/'))
 
 
 @login_required
@@ -445,7 +445,7 @@ def groupadmin_kick(request, group_id, user_id):
     update_discord.delay(user.id)
 
     messages.success(request, 'Kicked %s from %s' % (user.profile.character.name, group.name))
-    return HttpResponseRedirect(request.META.get('HTTP_REFERER', '/'))
+    return HttpResponseRedirect(request.headers.get('referer', '/'))
 
 
 @login_required

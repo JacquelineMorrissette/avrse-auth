@@ -4,7 +4,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from avrseauth.celery import app
-from eveauth.discord.api import DiscordAPI, is_bot_active
+from eveauth.discord.api import DiscordAPI
 
 
 #########################################
@@ -12,9 +12,6 @@ from eveauth.discord.api import DiscordAPI, is_bot_active
 #########################################
 @app.task(name="update_discord", expires=3600)
 def update_discord(user_id):
-    if not is_bot_active():
-        return
-
     user = User.objects.get(id=user_id)
     print("Updating discord for %s" % user.username)
 

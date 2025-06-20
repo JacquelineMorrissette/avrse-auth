@@ -14,6 +14,7 @@ from django.db.models import Q, Sum
 from django.conf import settings
 from django.contrib.humanize.templatetags.humanize import intcomma
 
+from eveauth.discord.api import set_bot_active
 from eveauth.discord.commands import BotCommands
 from social_django.models import UserSocialAuth
 from sde.models import System
@@ -25,6 +26,7 @@ bot = commands.Bot(command_prefix="!", intents=intents)
 
 @bot.event
 async def on_ready():
+    set_bot_active(True)
     print(f"Logged in as {bot.user} (ID: {bot.user.id})")
 
 @bot.event
@@ -37,7 +39,7 @@ async def on_message(message):
         if not tokens:
             return
 
-        # TODO: Move thses to commands
+        # TODO: Move this to commands
         if tokens[0] == "!evetime":
             await message.channel.send(datetime.datetime.now(datetime.timezone.utc).strftime("EVETime: %H:%M:%S"))
 
@@ -143,6 +145,14 @@ async def _ensure_role(guild, member, name):
         role = await guild.create_role(name=name)
     await member.add_roles(role)
 
+original_close = bot.close
+
+async def patched_close():
+    set_bot_active(False)
+    print("Shutting down Discord bot...")
+    await original_close()
+
+bot.close = patched_close
 
 if __name__ == "__main__":
     bot.run(settings.DISCORD_BOT_TOKEN)

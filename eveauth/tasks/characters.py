@@ -57,6 +57,7 @@ def spawn_character_notification_updates():
     print("Spawned notification updates for %s characters" % count)
 
 
+# TODO: Break this into smaller bits and pieces. There is no reason this has to be done in one chunk
 @app.task(name="update_character", expires=3600)
 def update_character(character_id):
     # Start the timer

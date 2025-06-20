@@ -132,4 +132,4 @@ def structures_fuelnotification_toggle(request, structure_id, state):
         structure.fuel_notifications = False
         structure.save()
 
-    return HttpResponseRedirect(request.META.get('HTTP_REFERER', '/'))
+    return HttpResponseRedirect(request.headers.get('referer', '/'))

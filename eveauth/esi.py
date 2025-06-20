@@ -88,7 +88,6 @@ class ESI():
 
         # Nope, no cache, hit the API
         r = method(full_url, data=data, headers=self._bearer_header())
-        print(r.status_code)
         # If we got a 403 error its an invalid token, try to refresh the token and try again
         if r.status_code == 403 or r.status_code == 401:
             if self._refresh_access_token():
@@ -101,7 +100,7 @@ class ESI():
                 return None
 
         # ESI is buggy, so lets give it up to 10 retries for 500 error
-        if r.status_code in [500, 502]:
+        if r.status_code in [500, 502, 504]:
             if retries < settings.ESI_RETRIES:
                 return self.request(url, data=data, method=method, retries=retries+1)
             else:

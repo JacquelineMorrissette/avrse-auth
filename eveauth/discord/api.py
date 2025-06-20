@@ -1,57 +1,70 @@
-from disco.api.client import APIClient
-from disco.api.http import Routes
+import discord
+from discord.ext import commands
 from django.conf import settings
 
+intents = discord.Intents.default()
+intents.members = True
+
+bot = commands.Bot(command_prefix="!", intents=intents)
+client = bot  # just for clarity
+
+bot_status = {"active": False}
 
 def is_bot_active():
-    return settings.DISCORD_BOT_TOKEN != ""
+    return bot_status["active"]
 
-def is_api_active():
-    return settings.SOCIAL_AUTH_DISCORD_KEY != ""
+def set_bot_active(state: bool):
+    bot_status["active"] = state
 
 
 class DiscordAPI:
 
     def __init__(self):
-        self.api = APIClient(settings.DISCORD_BOT_TOKEN)
-        self.guild = self.api.http(Routes.USERS_ME_GUILDS_LIST).json()[0]
+        self.client = client
+        self.guild = None
 
+    async def init(self):
+        # Wait until bot is ready and guilds are cached
+        await self.client.wait_until_ready()
+        self.guild = self.client.guilds[0]  # or filter by ID
 
     def is_user_in_guild(self, user_id):
-        members = self.api.guilds_members_list(self.guild['id']).keys()
-        return int(user_id) in members
+        return self.guild.get_member(int(user_id)) is not None
 
-
-    def kick_member(self, user_id):
+    async def kick_member(self, user_id):
         try:
-            reason = "User no longer had the correct access level for discord"
-            self.api.guilds_members_kick(self.guild['id'], user_id, reason)
-            return True
+            member = self.guild.get_member(int(user_id))
+            if member:
+                await member.kick(reason="User no longer had correct access")
+                return True
         except:
+            pass
+        return False
+
+    async def set_name(self, user_id, name):
+        try:
+            member = self.guild.get_member(int(user_id))
+            if member:
+                await member.edit(nick=name)
+                return True
+        except:
+            pass
+        return False
+
+    async def update_roles(self, user_id, role_names):
+        member = self.guild.get_member(int(user_id))
+        if not member:
             return False
 
+        # Create missing roles
+        existing_roles = {role.name: role for role in self.guild.roles}
+        roles_to_add = []
 
-    def set_name(self, user_id, name):
-        try:
-            self.api.guilds_members_modify(self.guild['id'], user_id, nick=name)
-            return True
-        except:
-            return False
+        for name in role_names:
+            if name not in existing_roles:
+                new_role = await self.guild.create_role(name=name)
+                existing_roles[name] = new_role
+            roles_to_add.append(existing_roles[name])
 
-
-    # Roles is a list of role name strings
-    def update_roles(self, user_id, roles):
-        # Find roles we need to create
-        guild_roles = self.api.guilds_roles_list(self.guild['id'])
-        guild_roles_map = map(lambda x: x.name, guild_roles)
-        for role_name in set(roles).difference(guild_roles_map):
-            role = self.api.guilds_roles_create(self.guild['id'])
-            self.api.guilds_roles_modify(self.guild['id'], role.id, name=role_name)
-            guild_roles.append(role)
-
-        # Build snowflake list
-        snowflakes = []
-        for role in roles:
-            snowflakes.append(filter(lambda x: x.name == role, guild_roles)[0].id)
-
-        self.api.guilds_members_modify(self.guild['id'], user_id, roles=snowflakes)
+        await member.edit(roles=roles_to_add)
+        return True
