@@ -5,7 +5,7 @@
 * **PostgreSQL**
 * **Redis:** message queue for the backend jobs
 * **Memcache:** Caches ESI requests (can used Redis for this too with django-redis and skip Memcache)
-* **Python 3.7**
+* **Python 3.9**
 * **Virtualenv**
 
 And of course a WSGI server to serve the content but I'll leave that up to you. If you're unfamiliar with that then [this tutorial](http://uwsgi-docs.readthedocs.io/en/latest/tutorials/Django_and_nginx.html) should give you all the info you're looking for. For testing purposes, running `./manage.py 0:80` will for now.
@@ -16,12 +16,11 @@ And of course a WSGI server to serve the content but I'll leave that up to you. 
 First we need to create a virtualenv to run the application.
 
 * Create a folder to install the auth system into
-* Go to the folder and run `virtualenv -p python3.7 .`
-* `source bin/activate`
 * Clone the repo by running `git clone https://github.com/JacquelinMorrissette/avrse-auth`
 * `cd avrse-auth`
+* Run `python3 -m venv <env nam>`
+* `source <env nam>/bin/activate`
 * `pip install -r requirements.txt` If this generates any errors it'll just be because of missing packages on your server you can install with apt/yum/etc. If you get an error with zeroc-ice (the library used to talk to mumble) try `sudo apt-get install libssl-dev`
-* If using PostgreSQL: `pip install psycopg2`
 * `cp avrseauth/local_settings.sample.py avrseauth/local_settings.py`
 * `cp eveauth/config.yaml.sample eveauth/config.yaml`
 * Run `./manage.py check` and it should identify no issues
@@ -48,32 +47,107 @@ Now create another one for characters with the following info:
 
 Again write down the Client ID and Secret Key.
 
-## Discord Developer Application
+## 🚀 Setting Up Your Discord Application for Bot + SSO
+You'll need to create a Discord Application to:
+1. Enable **Discord OAuth2 SSO** for your users.
+2. Add your bot to a server for automation or moderation.
 
-You also need to create a Discord application at [https://discordapp.com/developers/applications/me](https://discordapp.com/developers/applications/me) so that users can SSO their Discord accounts and the bot has a way to connect.
+Start here:
+👉 https://discord.com/developers/applications
 
-* **App Name:** This will be the name users see when they SSO their account and also the name of the bot on discord.
-* **Redirect URI(s)**: should be `http(s)://<your url>/complete/discord/`, for example the TISHU auth uses `https://avrse.men/complete/discord/`
-* **App Description:** Whatever you want, users will see this when the SSO.
-* **App Icon:** Users will see this when the SSO and it'll also be the bot's avatar on Discord.
+### 1. Create the Application
+- Go to Applications
+- Click "**New Application**"
+- Give it a name (this will be visible to users when authenticating and is also your bot's default name).
+- Click **Create**
 
-Click create app. Now scroll down to Bot and click "Create a Bot User". It makes a big fuss about this being irreversible for some reason but don't worry. After doing this you'll now have your bot. click on the "click to reveal token" link and write this token down somewhere. Also write down the Client ID and Client Secret at the top of the page.
+### 2. Configure OAuth2 (for SSO)
+Go to the **OAuth2 > General** tab:
+- Redirects: Add the callback URI used by your app for SSO. For example:
+    `https://yourdomain.com/complete/discord/`
+    This must match exactly, including protocol (https:// vs http://).
+- Client ID and Client Secret: Save these securely. You’ll need them for Django social-auth or any OAuth2 integration.
+- Scopes: For SSO login, you will typically use: `identify`
+Optionally add guilds if you want to see what servers the user is in. (No built in functionality for this currently)
 
-Lastly, you need to create a discord server and invite the bot to it. I'm assuming you already know how to create a discord server if you've got this far. To save you some google, paste this link  `https://discordapp.com/oauth2/authorize?client_id=<CLIENT_ID>&scope=bot` and replace <CLIENT_ID> with the client ID you got from the discord app page. You need be owner or have the administrator permission for the discord server to make it show up on the list. Just click authorize and the bot should appear offline in your server.
+### 3. Set Application Icon and Description
+Optional, but recommended:
+- Go to the **General Information** tab.
+- Upload an icon — this will be shown on the OAuth2 consent screen and as the bot's avatar.
+- Add a brief description for the app.
+
+### 4. Create and Configure the Bot
+- Go to the Bot tab.
+- Click "**Add Bot**" → Confirm.
+Once the bot is created:
+- Click to Reveal Token → copy and store this securely.
+- Enable the following Privileged Gateway Intents if your bot needs them:
+    - ✅ PRESENCE INTENT
+    - ✅ SERVER MEMBERS INTENT
+    - ✅ MESSAGE CONTENT INTENT (optional; required only for reading message text)
+
+### 5. Add the Bot to Your Discord Server
+To invite your bot:
+- Construct this URL, replacing <CLIENT_ID>: `https://discord.com/oauth2/authorize?client_id=<CLIENT_ID>&scope=bot&permissions=268435456`
+    You can customize the permissions number using Discord's permissions calculator, but 268435456 gives basic admin-like powers for dev/testing (Manage Messages, Read Message History, etc.).
+- Visit the link, select your server (you must be the owner or have Manage Server permission), and click **Authorize**.
+
+### ✅ Summary of What to Save
+🔧 For Bot + SSO Configuration
+- Redirect URI → used in your OAuth2 provider setup. 
+Example: `https://yourdomain.com/complete/discord/`
+- Bot Invite URL → paste into your browser to invite the bot to a server.
+Example: `https://discord.com/oauth2/authorize?client_id=<CLIENT_ID>&scope=bot&permissions=268435456`
+
+| Discord Setting   | Django Setting               | Purpose                                        |
+| ----------------- | ---------------------------- | ---------------------------------------------- |
+| **Client ID**     | `SOCIAL_AUTH_DISCORD_KEY`    | Used for OAuth2 login + bot invite link        |
+| **Client Secret** | `SOCIAL_AUTH_DISCORD_SECRET` | Used for OAuth2 login                          |
+| **OAuth2 Scopes** | `SOCIAL_AUTH_DISCORD_SCOPE`  | SSO scopes – typically `identify email`        |
+| **Bot Token**     | `DISCORD_BOT_TOKEN`          | Auth token your bot uses to connect to Discord |
+
+> 💡 You might also want to set SOCIAL_AUTH_DISCORD_REDIRECT_URI explicitly if you're in a multi-environment setup (e.g. local vs prod).
+
 
 ## Discord Server Configuration
 
-First off I'd highly recommend creating a random discord account to own the server. Even with the highest possible permissions the bot cannot update groups for the server owner plus it means you don't have to be in every channel.
+### 👥 Server Ownership & Bot Permissions
+🔐 Use a separate Discord account to own the server.
+This avoids headaches down the line — even with full permissions, **the bot cannot assign roles to the server owne**r. Having a dummy admin account own the server means:
+- You avoid permission issues.
+- You don't need to clutter your main account with every channel.
 
-The bot needs the administrator role. The easiest way to do this is to create a bot role, assign it to the bot, and be done with it.
+### 🛡️ Bot Permissions & Setup
+✅ The bot needs Administrator permissions.
+The cleanest setup:
+1. Create a role (e.g. Bot) with Administrator permission.
+2. Assign that role to the bot.
+3. Done.
 
-Once it's up and running and a user connects to discord, the bot assigns them roles, and creates those roles if they don't exist. It assigns the following roles:
+You can optionally restrict channel access through role/channel permissions — just don’t mess with the core permissions or the bot won’t be able to do its job.
 
-* Member/Blue/Non-member, generally used to distinguish which channels you see (e.g. pings, allies-pings, lobby, og games, etc)
-* Corporation Ticker e.g. HRDKX
-* All groups you are a member of on auth with "Send to discord" enabled
+### 🔄 How Role Syncing Works
+Once a user connects via Discord SSO, the bot automatically:
+- Creates roles (if they don’t exist).
+- Assigns roles to the user based on their auth data.
+It handles:
+1. Membership Tier
+    - Member, Blue, or Non-member — used to control channel visibility (e.g. #pings, #allies-pings, #lobby, #og-games).
+1. Corporation Ticker
+    - e.g. HRDKX, based on their corp from ESI.
+1. Auth Groups
+    - Any group with “Send to Discord” enabled will be mirrored as a role.
 
-I'd recommend creating the Member/Blue/Non-member roles yourself (case-sensitive) so you can assign permissions/grouping/channels to them, then simply letting the bot handle everything else. When you have a lot of groups/members it can seem really messy, but the bot handles every so it's best to just trust it and let it do it's thing. The key point is the bot assigns groups on auth, so group in auth == role in discord. This gives you a lot of flexibility.
+### 🧼 Recommended Setup Tips
+- Manually create Member, Blue, and Non-member roles ahead of time (case-sensitive).
+    - This lets you pre-configure permissions, channel grouping, and order.
+- Let the bot manage everything else (corp tickers, auth groups).
+    - It’ll feel messy at scale, but that’s normal — the bot is designed to handle dynamic membership automatically.
+- Think of it this way:
+    If a user has a group on auth, they’ll have the matching role in Discord.
+    `auth group == discord role`
+
+This gives you tons of flexibility while still keeping permissions clean and centralized.
 
 ## Configuration Files
 
@@ -145,10 +219,6 @@ I'll leave it to you to decide how to how run these, but in short there's a few 
 
 ### Discord Bot
 `cd eveauth; ./discord.sh` will run the bot. If the bot crashes it will reconnect after about 15s. If it doesn't you can just restart it. This happens from time to time with certain commands but I'm slowly fixing them.
-
-### Mumble Authentication
-
-`cd eveauth; python mumble.py` will run this. This connects to mumble and mumble will then pass any login attempts to it. If you restart your mumble server you need to restart this also.
 
 ### Celery
 

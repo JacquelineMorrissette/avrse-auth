@@ -17,11 +17,11 @@ from django.contrib.humanize.templatetags.humanize import intcomma
 from eveauth.discord.api import set_bot_active
 from eveauth.discord.commands import BotCommands
 from social_django.models import UserSocialAuth
-from sde.models import System
+
 
 intents = discord.Intents.default()
 intents.members = True
-
+intents.message_content = True
 bot = commands.Bot(command_prefix="!", intents=intents)
 
 @bot.event
