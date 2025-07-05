@@ -271,7 +271,7 @@ class BotCommands:
             'name'
         )
 
-        if chars.count() > 1:
+        if chars.count() > 0:
             table = [["Owner", "Char", "Ship", "System", "Region"]]
             for char in chars.all():
                 table.append(
@@ -519,3 +519,10 @@ class BotCommands:
             char.fatigue_text()
         )
 
+
+    def wallet(self):
+        chars = self.get_personal_chars()
+        balance = chars.aggregate(Sum('wallet'))
+        total = balance['wallet__sum']
+        return self.monowrap(f"Total balance accross characters: {total:,.2f} ISK")
+    
