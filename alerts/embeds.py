@@ -171,44 +171,40 @@ def structure_attacked(notification, api=ESI()):
 
     return out
 
-
-
 def character_embed(user, character, message, color):
-    fields = [
-        {
-            "name": "Corp",
-            "value": "%s [%s]" % (character.corp.name, character.corp.ticker),
-        }
-    ]
-    if character.alliance is not None:
-        fields.append(
-            {
-                "name": "Alliance",
-                "value": "%s [%s]" % (character.alliance.name, character.alliance.ticker),
-            }
-        )
+    fields = []
+
+    # Corp field with fallback
+    corp_name = character.corp.name if character.corp else "Unknown"
+    corp_ticker = character.corp.ticker if character.corp else "???"
+    fields.append({
+        "name": "Corp",
+        "value": f"{corp_name} [{corp_ticker}]",
+    })
+
+    # Alliance field with fallback
+    if character.alliance:
+        alliance_name = character.alliance.name if character.alliance else "Unknown"
+        alliance_ticker = character.alliance.ticker if character.alliance else "???"
+        fields.append({
+            "name": "Alliance",
+            "value": f"{alliance_name} [{alliance_ticker}]",
+        })
 
     return {
         "username": "Auth Bot",
         "embeds": [
             {
                 "type": "rich",
-                "title": "%s %s %s" % (
-                    user.profile.character.name,
-                    message,
-                    character.name
-                ),
+                "title": f"{user.profile.character.name} {message} {character.name}",
                 "thumbnail": {
-                    "url": "https://imageserver.eveonline.com/Character/%s_512.jpg" % (
-                        character.id
-                    )
+                    "url": f"https://imageserver.eveonline.com/Character/{character.id}_512.jpg"
                 },
                 "color": color,
                 "fields": fields
             }
         ]
     }
-
 
 def character_added(user, character):
     return character_embed(user, character, "added character", 0x0000ff)

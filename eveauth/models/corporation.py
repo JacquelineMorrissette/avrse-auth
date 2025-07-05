@@ -1,7 +1,10 @@
-from django.utils.timezone import now, timedelta
+from datetime import timedelta
 
 from django.contrib.auth.models import Group
 from django.db import models
+from django.utils.timezone import now
+
+from eveauth.esi import ESI
 
 
 class Corporation(models.Model):
@@ -18,36 +21,33 @@ class Corporation(models.Model):
 
     @staticmethod
     def get_or_create(corporation_id):
-        from eveauth.esi import ESI
 
-        corporation = Corporation.objects.filter(id=corporation_id)
-        if len(corporation) == 0:
-            api = ESI()
-            corporation = api.get("/v4/corporations/%s/" % corporation_id)
-            db_corporation = Corporation(
-                id=corporation_id,
-                name=corporation['name'],
-                ticker=corporation['ticker']
-                )
+        db_corp, created = Corporation.objects.get_or_create(id=corporation_id)
+        api = ESI()
 
-            # Make Django Group
-            group = Group(name="Corp: %s" % db_corporation.name)
-            group.save()
-            db_corporation.group = group
-            db_corporation.save()
+        # Always fetch fresh data if new or stale
+        if created or db_corp.last_updated < now() - timedelta(days=2):
+            data = api.get(f"/v4/corporations/{corporation_id}/")
+            db_corp.name = data['name']
+            db_corp.ticker = data['ticker']
+            db_corp.last_updated = now()
 
-            return db_corporation
-        else:
-            db_corporation = corporation[0]
-            if db_corporation.last_updated < now() - timedelta(days=2):
-                old_name = db_corporation.name
-                api = ESI()
-                corporation = api.get("/v4/corporations/%s/" % corporation_id)
-                db_corporation.name = corporation['name']
-                db_corporation.ticker = corporation['ticker']
-                db_corporation.save()
+            # ensure group exists
+            group_name = f"Corp: {db_corp.name}"
+            if db_corp.group is None:
+                group, _ = Group.objects.get_or_create(name=group_name)
+                db_corp.group = group
+            else:
+                # sync the name of existing group
+                db_corp.group.name = group_name
+                db_corp.group.save()
 
-                # Update group
-                db_corporation.group.name = "Corp: %s" % db_corporation.name
-                db_corporation.group.save()
-            return db_corporation
+            db_corp.save()
+
+        # final safety check
+        if db_corp.group is None:
+            group, _ = Group.objects.get_or_create(name=f"Corp: {db_corp.name}")
+            db_corp.group = group
+            db_corp.save()
+
+        return db_corp

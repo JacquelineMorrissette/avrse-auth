@@ -1,43 +1,33 @@
-from django.conf import settings
 from django.contrib.auth.models import User
-from django.db.models import Q
-from django.utils import timezone
 
 from avrseauth.celery import app
-from eveauth.discord.api import DiscordAPI
+from eveauth.models.discord_update import DiscordUpdate
 
 
 #########################################
 # Discord
 #########################################
-@app.task(name="update_discord", expires=3600)
+
 def update_discord(user_id):
     user = User.objects.get(id=user_id)
-    print("Updating discord for %s" % user.username)
+    current_roles = [group.name for group in user.groups.all()]
+    social = user.social_auth.filter(provider="discord").first()
+    discord_id = int(social.uid)
 
-    social_discord = user.social_auth.filter(provider="discord").first()
-    if social_discord != None:
-        api = DiscordAPI()
+    # get their last queued update
+    last_update = (
+        DiscordUpdate.objects.filter(user_id=discord_id, action="update_roles")
+        .order_by("-created_at")
+        .first()
+    )
 
-        # Check if the user is on discord
-        if api.is_user_in_guild(social_discord.uid):
-            # Check if we should kick the user
-            if user.profile.level < settings.DISCORD_ACCESS_LEVEL:
-                api.kick_member(social_discord.uid)
-                return
+    previous_roles = last_update.data.get("roles", []) if last_update else []
 
-            # Update the users name
-            api.set_name(social_discord.uid, user.profile.character.name)
-
-            # Update the users roles
-            roles = [
-                user.profile.corporation.ticker,
-                ["Non-member", "Blue", "Member"][user.profile.level]
-            ]
-            groups = user.groups.exclude(
-                Q(name__startswith="Corp: ") | Q(name__startswith="Alliance: ")
-            ).all()
-            for group in groups:
-                roles.append(group.name)
-            print("Updating roles: %s" % str(roles))
-            api.update_roles(social_discord.uid, roles)
+    if set(current_roles) != set(previous_roles):
+        DiscordUpdate.objects.create(
+            user_id=discord_id,
+            action="update_roles",
+            data={"roles": current_roles}
+        )
+    else:
+        print(f"No discord role change for user {user.username}, skipping update.")

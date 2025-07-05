@@ -87,7 +87,7 @@ def groups_leave(request, group_id):
     request.user.groups.remove(group)
     messages.success(request, "Left group %s" % group.name)
 
-    update_discord.delay(request.user.id)
+    update_discord(request.user.id)
 
     return HttpResponseRedirect(request.headers.get('referer', '/'))
 

@@ -1,11 +1,10 @@
-from datetime import datetime, timedelta
+from datetime import timedelta
 
 from django.conf import settings
-from django.db import models
 from django.contrib.auth.models import User
+from django.db import models
 from django.utils import timezone
-
-from social_django.models import UserSocialAuth
+from django.utils.timezone import now
 
 from sde.models import System, Type, Station
 
@@ -20,7 +19,7 @@ class Character(models.Model):
     last_updated = models.DateTimeField(auto_now=True)
 
     # Extra details, these are default null
-    token = models.ForeignKey(UserSocialAuth, null=True, default=None, on_delete=models.SET_NULL)
+    token = models.OneToOneField('social_django.UserSocialAuth', null=True, default=None, on_delete=models.SET_NULL)
     owner = models.ForeignKey(User, null=True, default=None, related_name="characters", on_delete=models.SET_NULL)
     corp = models.ForeignKey(Corporation, null=True, default=None, related_name="characters", on_delete=models.SET_NULL)
     alliance = models.ForeignKey(Alliance, null=True, default=None, related_name="characters", on_delete=models.SET_NULL)
@@ -121,20 +120,37 @@ class Character(models.Model):
 
     @staticmethod
     def get_or_create(id):
-        # Try to get the character from the database
         try:
-            return Character.objects.get(id=id)
+            db_char = Character.objects.get(id=id)
         except Character.DoesNotExist:
-            # Fetch from ESI if not found
             api = ESI()
             char_data = api.get(f"/v5/characters/{id}/")
-            print("Data: ", api.url)
             if not char_data:
                 raise ValueError(f"Character {id} not found in ESI")
 
-            # Create and return new character
-            return Character.objects.create(
+            # get the corporation
+            db_corp = Corporation.get_or_create(char_data['corporation_id'])
+
+            db_char = Character.objects.create(
                 id=id,
-                name=char_data['name']
+                name=char_data['name'],
+                corp=db_corp,     # << fix here
+                last_updated=now(),
             )
-        
+            return db_char
+
+        # update stale data
+        if db_char.last_updated < now() - timedelta(days=2):
+            api = ESI()
+            char_data = api.get(f"/v5/characters/{id}/")
+            db_char.name = char_data['name']
+            db_char.corp = Corporation.get_or_create(char_data['corporation_id'])   # << fix here
+            db_char.last_updated = now()
+            db_char.save()
+
+        # final safety check
+        if db_char.corp is None:   # << fix here
+            db_char.corp = Corporation.get_or_create(0)
+            db_char.save()
+
+        return db_char
