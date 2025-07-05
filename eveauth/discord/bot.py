@@ -1,3 +1,5 @@
+import asyncio
+from asyncio.log import logger
 from asgiref.sync import sync_to_async
 import os, sys
 import django
@@ -16,6 +18,7 @@ from django.contrib.humanize.templatetags.humanize import intcomma
 
 from eveauth.discord.api import set_bot_active
 from eveauth.discord.commands import BotCommands
+from eveauth.models.discord_update import DiscordUpdate
 from social_django.models import UserSocialAuth
 
 
@@ -23,11 +26,14 @@ intents = discord.Intents.default()
 intents.members = True
 intents.message_content = True
 bot = commands.Bot(command_prefix="!", intents=intents)
+poller_task = None
 
 @bot.event
 async def on_ready():
+    global poller_task
     set_bot_active(True)
     print(f"Logged in as {bot.user} (ID: {bot.user.id})")
+    poller_task = bot.loop.create_task(poll_discord_updates())
 
 @bot.event
 async def on_message(message):
@@ -92,20 +98,10 @@ async def on_message(message):
             elif tokens[0].lower() == "!locate":
                 response = await sync_to_async(lambda: bot_commands.locate(admin=admin), thread_sensitive=True)()
                 await message.channel.send(response)
+            elif tokens[0].lower() == "!wallet":
+                response = await sync_to_async(bot_commands.wallet, thread_sensitive=True)()
+                await message.channel.send(response)
 
-    except Exception:
-        traceback.print_exc()
-
-    # await bot.process_commands(message)  # disabled to avoid CommandNotFound spam for custom handlers
-
-# TODO: Move to commands.py
-@bot.command()
-async def wallet(ctx):
-    try:
-        social = await _get_social(ctx.author.id)
-        user = await sync_to_async(lambda: social.user, thread_sensitive=True)()
-        wallet = await sync_to_async(lambda: user.characters.aggregate(Sum('wallet')), thread_sensitive=True)()
-        await ctx.send("%s ISK" % intcomma(wallet['wallet__sum']))
     except Exception:
         traceback.print_exc()
 
@@ -145,14 +141,71 @@ async def _ensure_role(guild, member, name):
         role = await guild.create_role(name=name)
     await member.add_roles(role)
 
+@sync_to_async
+def get_pending_updates():
+    return list(DiscordUpdate.objects.filter(processed=False)[:10])
+
+async def poll_discord_updates():
+    await bot.wait_until_ready()
+
+    while True:
+        updates = await get_pending_updates()
+        print(f"Polled {len(updates)} DiscordUpdate items")
+        for update in updates:
+            try:
+                user_id = update.user_id
+                member = bot.guilds[0].get_member(user_id)
+                if not member:
+                    print(f"Member {update.user_id} not found in guild.")
+                    continue
+                if update.action == "update_roles":
+                    print(f"Updating roles for user {update.user_id} with {update.data}")
+                    role_names = update.data.get("roles", [])
+                    roles = []
+                    for name in role_names:
+                        role = discord.utils.get(member.guild.roles, name=name)
+                        if not role:
+                            role = await member.guild.create_role(name=name)
+                        roles.append(role)
+
+                    preserved_roles = [
+                        role for role in member.roles
+                        if not role.name.startswith("Corp:") and not role.name.startswith("Alliance:")
+                    ]
+
+                    # combine + deduplicate
+                    combined_roles = preserved_roles + roles
+                    unique_roles = list({role.id: role for role in combined_roles}.values())
+
+                    await member.edit(roles=unique_roles)
+
+                    update.processed = True
+                    await sync_to_async(update.save)()
+
+            except Exception as e:
+                print(f"Error processing DiscordUpdate {update.id}: {e}")
+                traceback.print_exc()
+        await asyncio.sleep(5)
+
+
 original_close = bot.close
 
 async def patched_close():
+    global poller_task
     set_bot_active(False)
     print("Shutting down Discord bot...")
+
+    if poller_task:
+        poller_task.cancel()
+        try:
+            await poller_task
+        except asyncio.CancelledError:
+            print("Poller task cancelled cleanly.")
+
     await original_close()
 
 bot.close = patched_close
+
 
 if __name__ == "__main__":
     bot.run(settings.DISCORD_BOT_TOKEN)

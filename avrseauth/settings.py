@@ -215,7 +215,7 @@ CELERYBEAT_SCHEDULE = {
     # Update user groups once an hour
     'spawn_groupupdates': {
         'task': 'spawn_groupupdates',
-        'schedule': timedelta(hours=USER_UPDATE_DELAY),
+        'schedule': timedelta(minutes=3),
         'options': {
             'queue': 'high'
         }
@@ -229,14 +229,14 @@ CELERYBEAT_SCHEDULE = {
     },
     'spawn_kill_updates': {
         'task': 'spawn_kill_updates',
-        'schedule': timedelta(hours=12),
+        'schedule': timedelta(hours=12), # hours = 12
         'options': {
             'queue': 'high'
         }
     },
     'spawn_corporation_updates': {
         'task': 'spawn_corporation_updates',
-        'schedule': timedelta(hours=1),
+        'schedule': timedelta(hours=12),
         'options': {
             'queue': 'high'
         }
@@ -250,11 +250,46 @@ CELERYBEAT_SCHEDULE = {
     },
     'spawn_character_notification_updates': {
         'task': 'spawn_character_notification_updates',
-        'schedule': timedelta(minutes=5),
+        'schedule': timedelta(minutes=10),
+        'options': {
+            'queue': 'high'
+        },
+    },
+    'spawn_update_character_public_info': {
+        'task': 'spawn_update_character_public_info',
+        'schedule': timedelta(hours=12),
         'options': {
             'queue': 'high'
         }
     },
+    'spawn_update_character_skills': {
+        'task': 'spawn_update_character_skills',
+        'schedule': timedelta(hours=4),
+        'options': {
+            'queue': 'high'
+        }
+    },
+    'spawn_update_assets': {
+        'task': 'spawn_update_assets',
+        'schedule': timedelta(hours=1),
+        'options': {
+            'queue': 'high'
+        }
+    },
+    'spawn_update_implants': {
+        'task': 'spawn_update_implants',
+        'schedule': timedelta(hours=12),
+        'options': {
+            'queue': 'high'
+        }
+    },
+    'spawn_update_character_wallet': {
+        'task': 'spawn_update_implants',
+        'schedule': timedelta(hours=1),
+        'options': {
+            'queue': 'high'
+        }
+    }
 }
 
 LOGIN_URL = "/"
