@@ -25,16 +25,11 @@ def spawn_groupupdates():
 # Update a users groups from the API
 @app.task(name="update_groups", expires=3600)
 def update_groups(user_id):
-    from .characters import update_character
     from .services import update_discord
 
     user = User.objects.get(id=user_id)
     print("Updating groups for %s" % user.username)
     social = user.social_auth.filter(provider="eveonline").first()
-
-    # Queue character updates
-    for char in user.characters.all():
-        update_character.delay(char.id)
 
     # Update char/corp/alliance
     api = ESI()
@@ -56,9 +51,10 @@ def update_groups(user_id):
         for group in user.groups.filter(name__startswith="Alliance: ").all():
             user.groups.remove(group)
 
-        if user.profile.corporation != None:
+        if user.profile.corporation and user.profile.corporation.group:
             user.groups.add(user.profile.corporation.group)
-        if user.profile.alliance != None:
+
+        if user.profile.alliance and user.profile.alliance.group:
             user.groups.add(user.profile.alliance.group)
 
 
@@ -86,4 +82,5 @@ def update_groups(user_id):
             forum_api = ipb.IPBUser(user)
             forum_api.update_access_level()
 
-    update_discord.delay(user.id)
+    update_discord(user.id)
+    

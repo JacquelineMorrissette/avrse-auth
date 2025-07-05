@@ -1,12 +1,8 @@
 import ujson as json
 import requests
-import time
-
 from datetime import timedelta
 
-from django.core.cache import cache
 from django.db import transaction
-from django.db.models import Q
 from django.utils import timezone
 
 from alerts import embeds
@@ -33,6 +29,13 @@ from sde.models import Station
 # Update location for characters with tokens
 @app.task(name="spawn_character_location_updates", expires=300)
 def spawn_character_location_updates():
+    # Celery task: Queue location update jobs for all characters with valid tokens.
+    # 
+    # This task runs periodically (e.g. hourly) and dispatches a separate task for each character
+    # that has a valid token. These tasks will fetch the character's current system and ship.
+    # 
+    # The task expires after 5 minutes to prevent stale updates from overlapping or queueing up
+    # if Celery is delayed or overloaded.
     chars = Character.objects.filter(
         token__isnull=False
     ).all()
@@ -41,252 +44,16 @@ def spawn_character_location_updates():
 
     print("Spawned character location update tasks for %s chars" % chars.count())
 
-
-@app.task(name="spawn_character_notification_updates", expires=300)
-def spawn_character_notification_updates():
-    chars = Character.objects.filter(
-        token__isnull=False
-    ).all()
-
-    count = 0
-    for char in chars:
-        if "esi-characters.read_notifications.v1" in char.token.extra_data['scopes']:
-            update_character_notifications.delay(char.id)
-            count = count + 1
-
-    print("Spawned notification updates for %s characters" % count)
-
-
-# TODO: Break this into smaller bits and pieces. There is no reason this has to be done in one chunk
-@app.task(name="update_character", expires=3600)
-def update_character(character_id):
-    # Start the timer
-    start_time = time.time()
-
-    db_char = Character.objects.get(id=character_id)
-
-    with transaction.atomic():
-        # Grab public info from API
-        api = ESI()
-        char = api.get("/v4/characters/%s/" % db_char.id)
-
-        db_char.name = char['name']
-        db_char.corp = Corporation.get_or_create(char['corporation_id'])
-        if "alliance_id" in char:
-            db_char.alliance = Alliance.get_or_create(char['alliance_id'])
-        else:
-            db_char.alliance = None
-        db_char.save()
-
-    # Grab non-public info
-    if db_char.token != None:
-        api = ESI(db_char.token)
-
-        with transaction.atomic():
-            # Check refresh token to see if it's still valid
-            if api._refresh_access_token() == False:
-                # Check if we've had 24 within the last 72hrs failures. This runs hourly so that means EVE would need to be dead for a full day.
-                cache_key = "fail_history_character_%s" % db_char.id
-                fail_history = cache.get(cache_key, [])
-                if len(fail_history) > 24:
-                    token = db_char.token
-
-                    user = db_char.owner
-
-                    db_char.owner = None
-                    db_char.token = None
-                    db_char.save()
-
-                    token.delete()
-
-                    Webhook.send(
-                        "character_expired",
-                        embeds.character_expired(
-                            user,
-                            db_char
-                        )
-                    )
-
-                    fail_history = []
-                else:
-                    fail_history.append(timezone.now())
-
-                cache.set(cache_key, fail_history, 259200)
-                return
-
-            # Wallet
-            db_char.wallet = api.get("/v1/characters/$id/wallet/")
-
-            # Location
-            location = api.get("/v1/characters/$id/location/")
-            db_char.system_id = location['solar_system_id']
-
-            # Ship
-            ship = api.get("/v1/characters/$id/ship/")
-            db_char.ship_id = ship['ship_type_id']
-
-            # Fatigue
-            fatigue = api.get("/v1/characters/$id/fatigue/")
-            if "jump_fatigue_expire_date" in fatigue:
-                db_char.fatigue_expire_date = parse_api_date(fatigue['jump_fatigue_expire_date'])
-                db_char.last_jump_date = parse_api_date(fatigue['last_jump_date'])
-
-            # Roles
-            roles = api.get("/v2/characters/$id/roles/")
-            db_char.roles.all().delete()
-
-            if "roles" in roles:
-                for role in roles['roles']:
-                    Role(
-                        character=db_char,
-                        name=role
-                    ).save()
-
-            db_char.save()
-
-            # Skills
-            skills = api.get("/v4/characters/$id/skills/")
-            Skill.objects.filter(character=db_char).delete()
-            db_skills = []
-            for skill in skills['skills']:
-                db_skill = Skill(
-                    character=db_char,
-                    type_id=skill['skill_id'],
-                    trained_skill_level=skill['trained_skill_level'],
-                    active_skill_level=skill['active_skill_level'],
-                    skillpoints_in_skill=skill['skillpoints_in_skill']
-                )
-                db_skills.append(db_skill)
-            Skill.objects.bulk_create(db_skills)
-
-            # Skill Queue
-            skills_training = api.get("/v2/characters/$id/skillqueue/")
-            SkillTraining.objects.filter(character=db_char).delete()
-            db_skills_training = []
-            for skill_training in skills_training:
-                db_skill_training = SkillTraining(
-                    character=db_char,
-                    type_id=skill_training['skill_id'],
-                    start_sp=skill_training['training_start_sp'],
-                    end_sp=skill_training['level_end_sp'],
-                    training_to_level=skill_training['finished_level'],
-                    position=skill_training['queue_position']
-                )
-                if "start_date" in skill_training:
-                    db_skill_training.starts = parse_api_date(skill_training['start_date'])
-                    db_skill_training.ends = parse_api_date(skill_training['finish_date'])
-                db_skills_training.append(db_skill_training)
-            SkillTraining.objects.bulk_create(db_skills_training)
-
-            # Assets
-            Asset.objects.filter(character=db_char).delete()
-
-            page = 1
-            while True:
-                assets = api.get("/v3/characters/$id/assets/", get_vars={'page': page})
-                if not assets:
-                    break
-
-                for asset in assets:
-                    db_asset = Asset(
-                        character=db_char,
-                        id=asset['item_id'],
-                        type_id=asset['type_id'],
-                        flag=asset['location_flag'],
-                        quantity=asset['quantity'],
-                        raw_quantity=asset['quantity'],
-                        singleton=asset['is_singleton'],
-                    )
-
-                    if asset['location_flag'] == "Hangar":
-                        station = Station.get_or_create(asset['location_id'], api)
-                        db_asset.system = station.system
-                    else:
-                        db_asset.parent_id = asset['location_id']
-                    db_asset.save()
-
-                page = page + 1
-
-            # Fetch names for all ships/containers
-            items = list(
-                Asset.objects.filter(
-                    Q(character=db_char),
-                    Q(type__group__category_id=6) | Q(type__group__in=[12 , 340, 448])
-                ).values_list(
-                    'id',
-                    flat=True
-                )
-            )
-
-            asset_names = api.post("/v1/characters/$id/assets/names/", data=json.dumps(items))
-            for asset in asset_names:
-                db_asset = Asset.objects.get(id=asset['item_id'])
-                db_asset.name = asset['name']
-                db_asset.save()
-
-            # Fix systems
-            db_assets = Asset.objects.filter(
-                character=db_char,
-                system__isnull=True
-            ).all()
-            for db_asset in db_assets:
-                try:
-                    if db_asset.parent != None:
-                        db_asset.system = db_asset.parent.system
-                except Asset.DoesNotExist:
-                    pass
-                    #print db_asset.parent_id
-                db_asset.save()
-
-            # Implants
-            implants = api.get("/v1/characters/$id/implants/")
-            db_char.implants.all().delete()
-            for implant in implants:
-                Implant(
-                    character=db_char,
-                    type_id=implant
-                ).save()
-
-            # Clones
-            info_sync = db_char.skills.filter(type_id=33399).first()
-            if info_sync != None:
-                info_sync = timedelta(hours=info_sync.trained_skill_level)
-            else:
-                info_sync = timedelta(hours=0)
-
-            clones = api.get("/v3/characters/$id/clones/")
-            db_char.home = Station.get_or_create(clones['home_location']['location_id'], api)
-            if "last_clone_jump_date" in clones:
-                db_char.clone_jump_ready = parse_api_date(clones['last_clone_jump_date']) - info_sync + timedelta(hours=24)
-            db_char.save()
-
-            db_char.clones.all().delete()
-            for clone in clones['jump_clones']:
-                if "name" in clone:
-                    name = clone['name']
-                else:
-                    name = ""
-
-                db_clone = Clone(
-                    id=clone['jump_clone_id'],
-                    character=db_char,
-                    name=name,
-                    location=Station.get_or_create(clone['location_id'], api)
-                )
-                db_clone.save()
-
-                for implant in clone['implants']:
-                    CloneImplant(
-                        clone=db_clone,
-                        type_id=implant
-                    ).save()
-
-        print("Updated all info for character %s in %s seconds" % (db_char.name, time.time() - start_time))
-
-
-
 @app.task(name="update_character_location", expires=300)
 def update_character_location(character_id):
+    # Celery task: Update a character's current system and ship using the EVE ESI API.
+    #
+    # This task retrieves the character's latest in-game location and active ship, using their
+    # access token. It updates the `system_id` and `ship_id` fields in the database accordingly.
+    #
+    # It expires after 5 minutes to avoid applying stale location updates if Celery is backed up.
+    # Should be called via a dispatcher task like `spawn_character_location_updates`.
+
     # Get the db objects we need
     db_char = Character.objects.get(id=character_id)
     api = ESI(db_char.token)
@@ -304,8 +71,38 @@ def update_character_location(character_id):
     print("Updated location info for character %s" % db_char.name)
 
 
+@app.task(name="spawn_character_notification_updates", expires=300)
+def spawn_character_notification_updates():
+    # Celery task: Queue notification update jobs for all characters with valid tokens.
+    # 
+    # This task runs periodically (e.g. hourly) and dispatches a separate task for each character
+    # that has a valid token. These tasks will fetch the character's current notifications and store them.
+    # 
+    # The task expires after 5 minutes to prevent stale updates from overlapping or queueing up
+    # if Celery is delayed or overloaded.
+    chars = Character.objects.filter(
+        token__isnull=False
+    ).all()
+
+    count = 0
+    for char in chars:
+        if "esi-characters.read_notifications.v1" in char.token.extra_data['scopes']:
+            update_character_notifications.delay(char.id)
+            count += 1
+
+    print("Spawned notification updates for %s characters" % count)
+
+
 @app.task(name="update_character_notifications", expires=300)
 def update_character_notifications(character_id):
+    # Celery task: Update a character's notifications using the EVE ESI API.
+    #
+    # This task retrieves the character's notifications, using their
+    # access token. It updates the Notifications table in the database accordingly.
+    #
+    # It expires after 5 minutes to avoid applying stale updates if Celery is backed up.
+    # Should be called via a dispatcher task like `spawn_character_notification_updates`.
+
     # Get the db objects we need
     db_char = Character.objects.prefetch_related('token').get(id=character_id)
     api = ESI(db_char.token)
@@ -345,38 +142,392 @@ def update_character_notifications(character_id):
                                 "structure_attacked",
                                 embeds.structure_attacked(db_notification, api)
                             )
-
-        # Add character to notifications it doesn't yet belong to
-        #existing = set(
-        #    db_char.notifications.filter(
-        #        id__in=map(lambda x: x['notification_id'], notifications)
-        #    ).values_list(
-        #        'id',
-        #        flat=True
-        #    )
-        #)
-        #new = set(map(lambda x: x['notification_id'], notifications)) - existing
-
         print("Updated notifications for character %s" % db_char.name)
 
+@app.task(name="spawn_update_character_public_info", expires=300)
+def spawn_update_character_public_info():
+    # Celery task: Queue public update jobs for all characters with valid tokens.
+    # 
+    # This task runs periodically (e.g. hourly) and dispatches a separate task for each character
+    # that has a valid token. These tasks will fetch the character's current corporation and alliance and store them.
+    # 
+    # The task expires after 5 minutes to prevent stale updates from overlapping or queueing up
+    # if Celery is delayed or overloaded.
+    chars = Character.objects.filter(
+        token__isnull=False
+    ).all()
 
-@app.task(name="spawn_kill_updates")
+    count = 0
+    for char in chars:
+        update_character_public_info.delay(char.id)
+        count += 1
+    print("Spawned public updates for %s characters" % count)
+    
+@app.task(name="update_character_public_info", expires=300)
+def update_character_public_info(char_id):
+    # Celery task: Update a character's public info using the EVE ESI API.
+    #
+    # This task retrieves the character's public info, using their
+    # access token. It accociates the Alliance and Corporation fields on a character in the database accordingly.
+    #
+    # It expires after 5 minutes to avoid applying stale updates if Celery is backed up.
+    # Should be called via a dispatcher task like `spawn_update_character_public_info`.
+
+    with transaction.atomic():
+        char = Character.objects.get(id=char_id)
+        api = ESI()
+        char_api = api.get(f"/v4/characters/{char_id}/")
+
+        char.name = char_api['name']
+        char.corp = Corporation.get_or_create(char_api['corporation_id'])
+        char.alliance = Alliance.get_or_create(char_api['alliance_id']) if 'alliance_id' in char_api else None
+        char.save()
+        print("Updated public info for character %s" % char.name)
+
+@app.task(name="spawn_update_character_wallet", expires=300)
+def spawn_update_character_wallet():    
+    # Celery task: Queue character wallet update jobs for all characters with valid tokens.
+    # 
+    # This task runs periodically (e.g. hourly) and dispatches a separate task for each character
+    # that has a valid token. These tasks will fetch the character's current wallet balance and store it.
+    # 
+    # The task expires after 5 minutes to prevent stale updates from overlapping or queueing up
+    # if Celery is delayed or overloaded.
+    chars = Character.objects.filter(
+        token__isnull=False
+    ).all()
+
+    count = 0
+    for char in chars:
+        update_character_wallet.delay(char.id)
+        count += 1
+
+@app.task(name="update_characer_wallet", expires=300)
+def update_character_wallet(char_id):
+    # Celery task: Update a character's wallet balance using the EVE ESI API.
+    #
+    # This task retrieves the character's wallet balance, using their
+    # access token. It accociates the wallet field on a character in the database accordingly.
+    #
+    # It expires after 5 minutes to avoid applying stale updates if Celery is backed up.
+    # Should be called via a dispatcher task like `spawn_update_character_wallet`.
+    with transaction.atomic():
+        char = Character.objects.get(id=char_id)
+        api = ESI(char.token)
+        char.wallet = api.get("/v1/characters/$id/wallet/")
+        char.save()
+
+@app.task(name="spawn_update_character_roles", expires=300)
+def spawn_update_character_roles():
+    # Celery task: Queue roles update jobs for all characters with valid tokens.
+    # 
+    # This task runs periodically (e.g. hourly) and dispatches a separate task for each character
+    # that has a valid token. These tasks will fetch the character's current system and ship.
+    # 
+    # The task expires after 5 minutes to prevent stale updates from overlapping or queueing up
+    # if Celery is delayed or overloaded.
+    chars = Character.objects.filter(
+        token__isnull=False
+    ).all()
+
+    count = 0
+    for char in chars:
+        update_character_roles.delay(char.id)
+        count += 1
+
+@app.task(name="update_character_roles", expires=300)
+def update_character_roles(char_id):
+    # Celery task: Update a character's roles using the EVE ESI API.
+    #
+    # This task retrieves the character's roles, using their
+    # access token. It accociates the wallet field on a character in the database accordingly.
+    #
+    # It expires after 5 minutes to avoid applying stale updates if Celery is backed up.
+    # Should be called via a dispatcher task like `def update_character_roles(char_id):`.
+    with transaction.atomic():
+        char = Character.objects.get(id=char_id)
+        api = ESI(char.token)
+        roles = api.get("/v2/characters/$id/roles/")
+        char.roles.all().delete()
+
+        for role in roles.get('roles', []):
+            Role(character=char, name=role).save()
+
+@app.task(name="spawn_update_character_skills", expires=300)
+def spawn_update_character_skills():
+    # Celery task: Queue skills update jobs for all characters with valid tokens.
+    # 
+    # This task runs periodically (e.g. hourly) and dispatches a separate task for each character
+    # that has a valid token. These tasks will fetch the character's current system and ship.
+    # 
+    # The task expires after 5 minutes to prevent stale updates from overlapping or queueing up
+    # if Celery is delayed or overloaded.
+    chars = Character.objects.filter(
+        token__isnull=False
+    ).all()
+
+    count = 0
+    for char in chars:
+        update_character_skills.delay(char.id)
+        count += 1
+
+@app.task(name="update_character_skills", expires=300)
+def update_character_skills(char_id):
+    # Celery task: Update a character's skills using the EVE ESI API.
+    #
+    # This task retrieves the character's skills, using their
+    # access token. It accociates the wallet field on a character in the database accordingly.
+    #
+    # It expires after 5 minutes to avoid applying stale updates if Celery is backed up.
+    # Should be called via a dispatcher task like `def update_character_skills(char_id):`.
+    with transaction.atomic():
+        char = Character.objects.get(id=char_id)
+        api = ESI(char.token)
+        skills = api.get("/v4/characters/$id/skills/")
+        Skill.objects.filter(character=char).delete()
+
+        Skill.objects.bulk_create([
+            Skill(
+                character=char,
+                type_id=s['skill_id'],
+                trained_skill_level=s['trained_skill_level'],
+                active_skill_level=s['active_skill_level'],
+                skillpoints_in_skill=s['skillpoints_in_skill']
+            )
+            for s in skills['skills']
+        ])
+
+        skill_queue = api.get("/v2/characters/$id/skillqueue/")
+        SkillTraining.objects.filter(character=char).delete()
+
+        SkillTraining.objects.bulk_create([
+            SkillTraining(
+                character=char,
+                type_id=st['skill_id'],
+                start_sp=st['training_start_sp'],
+                end_sp=st['level_end_sp'],
+                training_to_level=st['finished_level'],
+                position=st['queue_position'],
+                starts=parse_api_date(st['start_date']) if 'start_date' in st else None,
+                ends=parse_api_date(st['finish_date']) if 'finish_date' in st else None
+            )
+            for st in skill_queue
+        ])
+
+@app.task(name="spawn_update_assets", expires=300)
+def spawn_update_assets():
+    # Celery task: Queue assets update jobs for all characters with valid tokens.
+    # 
+    # This task runs periodically (e.g. hourly) and dispatches a separate task for each character
+    # that has a valid token. These tasks will fetch the character's current system and ship.
+    # 
+    # The task expires after 5 minutes to prevent stale updates from overlapping or queueing up
+    # if Celery is delayed or overloaded.
+    chars = Character.objects.filter(
+        token__isnull=False
+    ).all()
+
+    count = 0
+    for char in chars:
+        update_assets.delay(char.id)
+        count += 1
+
+@app.task(name="update_assets", expires=300)
+def update_assets(char_id):
+    # Celery task: Update a character's assets using the EVE ESI API.
+    #
+    # This task retrieves the character's assets, using their
+    # access token. It accociates the wallet field on a character in the database accordingly.
+    #
+    # It expires after 5 minutes to avoid applying stale updates if Celery is backed up.
+    # Should be called via a dispatcher task like `def spawn_update_character_skills(char_id):`.
+    with transaction.atomic():
+        char = Character.objects.get(id=char_id)
+        api = ESI(char.token)
+        Asset.objects.filter(character=char).delete()
+        page = 1
+        while True:
+            assets = api.get("/v3/characters/$id/assets/", get_vars={'page': page})
+            if not assets:
+                break
+
+            for asset in assets:
+                db_asset = Asset(
+                    character=char,
+                    id=asset['item_id'],
+                    type_id=asset['type_id'],
+                    flag=asset['location_flag'],
+                    quantity=asset['quantity'],
+                    raw_quantity=asset['quantity'],
+                    singleton=asset['is_singleton'],
+                )
+
+                if asset['location_flag'] == "Hangar":
+                    station = Station.get_or_create(asset['location_id'], api)
+                    db_asset.system = station.system
+                else:
+                    db_asset.parent_id = asset['location_id']
+                db_asset.save()
+            page += 1
+
+    update_asset_names_and_systems.delay(char.id)
+
+
+@app.task(name="update_asset_names_and_systems", expires=300)
+def update_asset_names_and_systems(char_id):
+    # Celery task: Update a character's assets names using the EVE ESI API.
+    #
+    # This task retrieves the character's assets, using their
+    # access token. It accociates the wallet field on a character in the database accordingly.
+    #
+    # It expires after 5 minutes to avoid applying stale updates if Celery is backed up..
+    with transaction.atomic():
+        db_char = Character.objects.get(id=char_id)
+        api = ESI(db_char.token)
+        items = list(
+            Asset.objects.filter(
+                character=db_char,
+                type__group__category_id=6
+            ).values_list('id', flat=True)
+        )
+        asset_names = api.post("/v1/characters/$id/assets/names/", data=json.dumps(items))
+
+        for asset in asset_names:
+            db_asset = Asset.objects.get(id=asset['item_id'])
+            db_asset.name = asset['name']
+            db_asset.save()
+
+        for db_asset in Asset.objects.filter(character=db_char, system__isnull=True):
+            try:
+                if db_asset.parent:
+                    db_asset.system = db_asset.parent.system
+            except Asset.DoesNotExist:
+                pass
+            db_asset.save()
+
+
+@app.task(name="spawn_update_implants", expires=300)
+def spawn_update_implants():
+    # Celery task: Queue update implants jobs for all characters with valid tokens.
+    # 
+    # This task runs periodically (e.g. hourly) and dispatches a separate task for each character
+    # that has a valid token. These tasks will fetch the character's current system and ship.
+    # 
+    # The task expires after 5 minutes to prevent stale updates from overlapping or queueing up
+    # if Celery is delayed or overloaded.
+    chars = Character.objects.filter(
+        token__isnull=False
+    ).all()
+
+    count = 0
+    for char in chars:
+        update_implants.delay(char.id)
+        count += 1
+
+@app.task(name="update_implants", expires=300)
+def update_implants(char_id):
+    # Celery task: Update a character's impants using the EVE ESI API.
+    #
+    # This task retrieves the character's impants, using their
+    # access token. It accociates the wallet field on a character in the database accordingly.
+    #
+    # It expires after 5 minutes to avoid applying stale updates if Celery is backed up.
+    # Should be called via a dispatcher task like `def spawn_update_implants(char_id):`.
+    with transaction.atomic():
+        char = Character.objects.get(id=char_id)
+        api = ESI(char.token)
+        implants = api.get("/v1/characters/$id/implants/")
+        char.implants.all().delete()
+        for implant in implants:
+            Implant(character=char, type_id=implant).save()
+
+@app.task(name="spawn_update_clones", expires=300)
+def spawn_update_clones():
+    # Celery task: Queue update clones jobs for all characters with valid tokens.
+    # 
+    # This task runs periodically (e.g. hourly) and dispatches a separate task for each character
+    # that has a valid token. These tasks will fetch the character's current system and ship.
+    # 
+    # The task expires after 5 minutes to prevent stale updates from overlapping or queueing up
+    # if Celery is delayed or overloaded.
+    chars = Character.objects.filter(
+        token__isnull=False
+    ).all()
+
+    count = 0
+    for char in chars:
+        update_implants.delay(char.id)
+        count += 1
+
+
+@app.task(name="update_clones", expires=300)
+def update_clones(char_id):
+    # Celery task: Update a character's clones using the EVE ESI API.
+    #
+    # This task retrieves the character's clone, using their
+    # access token. It accociates the wallet field on a character in the database accordingly.
+    #
+    # It expires after 5 minutes to avoid applying stale updates if Celery is backed up.
+    # Should be called via a dispatcher task like `def spawn_update_clones(char_id):`.
+    with transaction.atomic():
+        char = Character.objects.get(id=char_id)
+        api = ESI(char.token)
+        info_sync = char.skills.filter(type_id=33399).first()
+        info_sync = timedelta(hours=info_sync.trained_skill_level if info_sync else 0)
+
+        clones = api.get("/v3/characters/$id/clones/")
+        char.home = Station.get_or_create(clones['home_location']['location_id'], api)
+
+        if "last_clone_jump_date" in clones:
+            char.clone_jump_ready = parse_api_date(clones['last_clone_jump_date']) - info_sync + timedelta(hours=24)
+
+        char.save()
+
+        char.clones.all().delete()
+        for clone in clones['jump_clones']:
+            name = clone.get('name', '')
+            db_clone = Clone(
+                id=clone['jump_clone_id'],
+                character=char,
+                name=name,
+                location=Station.get_or_create(clone['location_id'], api)
+            )
+            db_clone.save()
+
+            for implant in clone['implants']:
+                CloneImplant(clone=db_clone, type_id=implant).save()
+
+
+@app.task(name="spawn_kill_updates", expires=300)
 def spawn_kill_updates():
+    # Celery task: Queue update updates jobs for all characters with valid tokens.
+    # 
+    # This task runs periodically (e.g. hourly) and dispatches a separate task for each character
+    # that has a valid token. These tasks will fetch the character's current system and ship.
+    # 
+    # The task expires after 5 minutes to prevent stale updates from overlapping or queueing up
+    # if Celery is delayed or overloaded.
     chars = Character.objects.filter(owner__isnull=False)
     for char in chars.all():
         update_kills.delay(char.id)
     print("Spawned kill updates for %s characters" % chars.count())
 
 
-@app.task(name="update_kills")
+@app.task(name="update_kills", expires=300)
 def update_kills(char_id):
+    # Celery task: Update a character's kills using the EVE ESI API.
+    #
+    # This task retrieves the character's impants, using their
+    # access token. It accociates the wallet field on a character in the database accordingly.
+    #
+    # It expires after 5 minutes to avoid applying stale updates if Celery is backed up.
+    # Should be called via a dispatcher task like `def spawn_kill_updates(char_id):`.
     char = Character.objects.get(id=char_id)
-    kills = requests.get("https://zkillboard.com/api/kills/characterID/%s/" % char_id).json()
-
+    kills = requests.get("https://zkillboard.com/api/characterID/%s/" % char_id).json()
     with transaction.atomic():
         new = 0
         for kill in kills:
-            if "character_id" in kill['victim']:
+            if "victim" in kill and "character_id" in kill['victim']:
                 db_kill, created = Kill.objects.get_or_create(
                     id=kill['killmail_id'],
                     defaults={

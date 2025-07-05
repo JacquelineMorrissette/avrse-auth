@@ -442,7 +442,7 @@ def groupadmin_kick(request, group_id, user_id):
     group = Group.objects.get(id=group_id)
     group.user_set.remove(user)
 
-    update_discord.delay(user.id)
+    update_discord(user.id)
 
     messages.success(request, 'Kicked %s from %s' % (user.profile.character.name, group.name))
     return HttpResponseRedirect(request.headers.get('referer', '/'))

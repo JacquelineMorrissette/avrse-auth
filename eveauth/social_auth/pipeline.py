@@ -39,8 +39,13 @@ def update_character(backend, user, response, social=None, *args, **kwargs):
     character.save()
 
     # Call an update
-    tasks.update_character(character.id)
-    character = Character.get_or_create(response['CharacterID'])
+    tasks.update_character_public_info.delay(character.id)
+    tasks.update_character_location.delay(character.id)
+    tasks.update_character_roles.delay(character.id)
+    tasks.update_character_skills.delay(character.id)
+    tasks.update_assets.delay(character.id)
+    tasks.update_kills.delay(character.id)
+    tasks.update_character_notifications.delay(character.id)
 
     # Generate event
     Webhook.send(
