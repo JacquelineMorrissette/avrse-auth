@@ -53,11 +53,11 @@ class ModelUpdater:
             if bulk:
                 with transaction.atomic():
                     Model.objects.bulk_create(bulk)
-                    inserted += len(bulk)
-                    print(f"Inserted {inserted} objects so far...", flush=True)
+                inserted += len(bulk)
+                print(f"Inserted {inserted} objects so far...", flush=True)
+                bulk = []
 
             offset += batch_size or len(results)
-            gc.collect()
 
         print(f"\nDone: {inserted} objects for {Model.__name__}.")
 
