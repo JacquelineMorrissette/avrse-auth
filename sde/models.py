@@ -130,6 +130,14 @@ class Type(models.Model):
         #return "%s:%s" % (self.id, self.name)
         return self.name
 
+class InvVolume(models.Model):
+    type = models.OneToOneField(
+        Type,
+        primary_key=True,
+        on_delete=models.CASCADE,
+    )
+    volume = models.FloatField()
+
 
 class AttributeCategory(models.Model):
     id = models.BigIntegerField(primary_key=True)
