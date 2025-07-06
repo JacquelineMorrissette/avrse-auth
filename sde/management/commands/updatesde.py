@@ -24,3 +24,4 @@ class Command(BaseCommand):
             updater.update_model(Constellation, "mapConstellations", batch_size=1000)
             updater.update_model(System, "mapSolarSystems", batch_size=1000)
             updater.update_model(Station, "staStations", batch_size=1000)
+            updater.update_model(InvVolume, "invVolumes", no_key=True, batch_size=1000)
