@@ -304,7 +304,7 @@ CELERYBEAT_SCHEDULE = {
         }
     },
     'spawn_update_character_wallet': {
-        'task': 'spawn_update_implants',
+        'task': 'spawn_update_character_wallet',
         'schedule': timedelta(hours=1),
         'options': {
             'queue': 'high'
