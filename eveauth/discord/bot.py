@@ -101,6 +101,9 @@ async def on_message(message):
             elif tokens[0].lower() == "!wallet":
                 response = await sync_to_async(bot_commands.wallet, thread_sensitive=True)()
                 await message.channel.send(response)
+            elif tokens[0].lower() == "!packaged":
+                response = await sync_to_async(bot_commands.packaged_m_three, thread_sensitive=True)()
+                await message.channel.send(response)
 
     except Exception:
         traceback.print_exc()
@@ -156,10 +159,8 @@ async def poll_discord_updates():
                 user_id = update.user_id
                 member = bot.guilds[0].get_member(user_id)
                 if not member:
-                    print(f"Member {update.user_id} not found in guild.")
                     continue
                 if update.action == "update_roles":
-                    print(f"Updating roles for user {update.user_id} with {update.data}")
                     role_names = update.data.get("roles", [])
                     roles = []
                     for name in role_names:
@@ -183,7 +184,6 @@ async def poll_discord_updates():
                     await sync_to_async(update.save)()
 
             except Exception as e:
-                print(f"Error processing DiscordUpdate {update.id}: {e}")
                 traceback.print_exc()
         await asyncio.sleep(5)
 

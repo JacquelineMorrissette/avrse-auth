@@ -124,3 +124,9 @@ Station = [
     ('y', 'y'),
     ('z', 'z'),
 ]
+
+
+InvVolume = [
+    ('type_id', 'typeID'),
+    ('volume', 'volume'),
+]
