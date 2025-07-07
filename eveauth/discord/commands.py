@@ -10,6 +10,7 @@ from terminaltables import AsciiTable
 
 from avrseauth.settings import members, blues
 from eveauth.models import Character, Kill, Message
+from eveauth.models.asset import Asset
 from sde.models import System, Constellation, Region, Type
 
 ranges = {
@@ -79,6 +80,7 @@ class BotCommands:
                 '"!fatigue" List the fatigue for a specific character\n'
                 '"!help" List all available functions\n'
                 '"!locate <partial character name>" Locate a specific character\n'
+                '"!packaged <partial system name>" calculate the m³ of all assets in a given system \n'
                 '"!range <partial system name>" Generate Dotland ranges for different ships\n'
                 '"!strip <partial character name>" Count the number of extractors it would take to strip your toon down\n'
                 '"!wallet" Show the total amount of isk accross characters\n'
@@ -92,6 +94,7 @@ class BotCommands:
                 '"!help" List all available functions\n'
                 '"!jcs" List characters who can jumpclone to a specified system\n'
                 '"!locate" Locate a specific character\n'
+                '"!packaged <partial system name>" calculate the m³ of all assets in a given system \n'
                 '"!range" Generate Dotland ranges for different ships\n'
                 '"!sabrefeed" Number of sabres fed over the last 30 and 90 days\n'
                 '"!sabres" List all characters in dictors in kspace\n'
@@ -526,3 +529,23 @@ class BotCommands:
         total = balance['wallet__sum']
         return self.monowrap(f"Total balance accross characters: {total:,.2f} ISK")
     
+    
+    def packaged_m_three(self):
+        # Calculate the m3 that the person has in their select target system
+        # This is useful for calculating how many frieghter loads to move from place to place
+        target = self.get_system()
+        target = target.first()
+
+        if not self.search:
+            return self.monowrap("Usage: !ppackaged <partial system name>")
+
+        chars = self.user.characters.all()
+        assets = Asset.objects.filter(character__in=chars, system_id=target.id)
+        vol = 0
+        for asset in assets:
+            packaged_vol = getattr(asset.type, "invvolume", None)
+            if packaged_vol:
+                vol += packaged_vol.volume * asset.quantity
+            else:
+                vol += asset.type.volume * asset.quantity
+        return self.monowrap(f"You have {vol:.2f} m³ of stuff in {self.search}")
