@@ -12,6 +12,8 @@ def update_discord(user_id):
     user = User.objects.get(id=user_id)
     current_roles = [group.name for group in user.groups.all()]
     social = user.social_auth.filter(provider="discord").first()
+    if not social:
+        return
     discord_id = int(social.uid)
 
     # get their last queued update
