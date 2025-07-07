@@ -104,6 +104,9 @@ async def on_message(message):
             elif tokens[0].lower() == "!packaged":
                 response = await sync_to_async(bot_commands.packaged_m_three, thread_sensitive=True)()
                 await message.channel.send(response)
+            elif tokens[0].lower() == "!networth":
+                response = await sync_to_async(bot_commands.networth, thread_sensitive=True)()
+                await message.channel.send(response)
 
     except Exception:
         traceback.print_exc()

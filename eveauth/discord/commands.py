@@ -80,6 +80,7 @@ class BotCommands:
                 '"!fatigue" List the fatigue for a specific character\n'
                 '"!help" List all available functions\n'
                 '"!locate <partial character name>" Locate a specific character\n'
+                '"!networth <partial character name>" Calculate the net worth for a specific toon or all toons\n'
                 '"!packaged <partial system name>" calculate the m³ of all assets in a given system \n'
                 '"!range <partial system name>" Generate Dotland ranges for different ships\n'
                 '"!strip <partial character name>" Count the number of extractors it would take to strip your toon down\n'
@@ -94,6 +95,7 @@ class BotCommands:
                 '"!help" List all available functions\n'
                 '"!jcs" List characters who can jumpclone to a specified system\n'
                 '"!locate" Locate a specific character\n'
+                '"!networth <partial character name>" Calculate the net worth for a specific toon or all toons\n'
                 '"!packaged <partial system name>" calculate the m³ of all assets in a given system \n'
                 '"!range" Generate Dotland ranges for different ships\n'
                 '"!sabrefeed" Number of sabres fed over the last 30 and 90 days\n'
@@ -548,4 +550,19 @@ class BotCommands:
                 vol += packaged_vol.volume * asset.quantity
             else:
                 vol += asset.type.volume * asset.quantity
-        return self.monowrap(f"You have {vol:.2f} m³ of stuff in {self.search}")
+        return self.monowrap(f"You have {vol:,.2f} m³ of stuff in {self.search}")
+    
+
+    def networth(self):
+        chars = self.get_personal_chars()
+        
+        wallet = 0
+        total_sell = 0
+        for char in chars:
+            wallet += char.wallet
+        assets = Asset.objects.filter(character__in=chars)
+        for asset in assets:
+            total_sell += asset.type.sell
+        net_worth = total_sell + wallet
+        return self.monowrap(f"Your net worth at Jita sell is {net_worth:,.2f} ISK")
+    
