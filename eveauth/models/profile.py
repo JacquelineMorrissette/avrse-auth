@@ -1,5 +1,4 @@
 from django.contrib.auth.models import User
-from social_django.models import UserSocialAuth
 from django.db import models
 from django.db.models.signals import post_save
 from django.dispatch import receiver
@@ -7,8 +6,6 @@ from django.dispatch import receiver
 from .character import Character
 from .corporation import Corporation
 from .alliance import Alliance
-
-from eveauth.tasks import update_groups
 
 
 class Profile(models.Model):

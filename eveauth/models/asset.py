@@ -5,11 +5,31 @@ from eveauth.models.character import Character
 from eveauth.models.corporation import Corporation
 from sde.models import Type, System, Station
 
+
 class Asset(models.Model):
     id = models.BigIntegerField(primary_key=True)
-    character = models.ForeignKey(Character, on_delete=models.CASCADE, related_name="assets", null=True, default=None)
-    corporation = models.ForeignKey(Corporation, on_delete=models.CASCADE, related_name="assets", null=True, default=None)
-    parent = models.ForeignKey('self', null=True, on_delete=models.SET_NULL,default=None, db_constraint=False, related_name="items")
+    character = models.ForeignKey(
+        Character,
+        on_delete=models.CASCADE,
+        related_name="assets",
+        null=True,
+        default=None,
+    )
+    corporation = models.ForeignKey(
+        Corporation,
+        on_delete=models.CASCADE,
+        related_name="assets",
+        null=True,
+        default=None,
+    )
+    parent = models.ForeignKey(
+        "self",
+        null=True,
+        on_delete=models.SET_NULL,
+        default=None,
+        db_constraint=False,
+        related_name="items",
+    )
 
     type = models.ForeignKey(Type, on_delete=models.PROTECT)
     flag = models.CharField(max_length=64, db_index=True)
@@ -18,26 +38,27 @@ class Asset(models.Model):
     raw_quantity = models.IntegerField(default=0)
     singleton = models.BooleanField()
 
-    system = models.ForeignKey(System, on_delete=models.SET_NULL, null=True, default=None)
-    station = models.ForeignKey(Station, on_delete=models.SET_NULL, null=True, default=None)
+    system = models.ForeignKey(
+        System, on_delete=models.SET_NULL, null=True, default=None
+    )
+    station = models.ForeignKey(
+        Station, on_delete=models.SET_NULL, null=True, default=None
+    )
     name = models.CharField(max_length=64, null=True, default=None)
 
     def __str__(self):
-        return "%s (%s)" % (
-            self.type.name,
-            self.quantity
-        )
+        return "%s (%s)" % (self.type.name, self.quantity)
 
     @property
     def price(self):
         return float(
             self.items.aggregate(
-                total = Sum(
-                    F('type__sell') * F('quantity'),
-                    output_field=models.FloatField()
+                total=Sum(
+                    F("type__sell") * F("quantity"), output_field=models.FloatField()
                 )
-            )['total']
-        or 0) + (float(self.type.sell) * self.quantity)
+            )["total"]
+            or 0
+        ) + (float(self.type.sell) * self.quantity)
 
     def ship_items(self):
         def getid(x):
@@ -46,15 +67,8 @@ class Asset(models.Model):
             else:
                 return -1
 
-        return self.items.exclude(
-            id__in=map(
-                getid,
-                self.mods()
-            )
-        ).order_by(
-            'flag',
-            '-type__sell',
-            'type__name'
+        return self.items.exclude(id__in=map(getid, self.mods())).order_by(
+            "flag", "-type__sell", "type__name"
         )
 
     @property
@@ -102,7 +116,7 @@ class Asset(models.Model):
                 "SubSystemSlot0": "position:absolute; left:117px; top:131px; width:32px; height:32px;",
                 "SubSystemSlot1": "position:absolute; left:147px; top:108px; width:32px; height:32px;",
                 "SubSystemSlot2": "position:absolute; left:184px; top:98px; width:32px; height:32px;",
-                "SubSystemSlot3": "position:absolute; left:221px; top:107px; width:32px; height:32px;"
+                "SubSystemSlot3": "position:absolute; left:221px; top:107px; width:32px; height:32px;",
             }[self.flag]
         else:
             return {
@@ -132,7 +146,6 @@ class Asset(models.Model):
                 "LoSlot7": "position:absolute; left:225px; top:310px; width:24px; height:24px;",
             }[self.flag]
 
-
     def highs(self):
         return self._slots(14, "HiSlot")
 
@@ -147,15 +160,18 @@ class Asset(models.Model):
 
     def subs(self):
         return list(
-            self.items.filter(
-                flag__startswith="SubSystemSlot"
-            ).order_by(
-                'flag'
-            ).all()
+            self.items.filter(flag__startswith="SubSystemSlot").order_by("flag").all()
         )
 
     def mods(self):
-        mods = self.highs() + self.mids() + self.lows() + self.rigs() + self.subs() + self.scripts()
+        mods = (
+            self.highs()
+            + self.mids()
+            + self.lows()
+            + self.rigs()
+            + self.subs()
+            + self.scripts()
+        )
         if mods == None:
             return []
         else:
@@ -164,18 +180,16 @@ class Asset(models.Model):
     def scripts(self):
         return list(
             Asset.objects.filter(
-                Q(flag__startswith='HiSlot')
-                | Q(flag__startswith='MedSlot')
-                | Q(flag__startswith='LowSlot'),
+                Q(flag__startswith="HiSlot")
+                | Q(flag__startswith="MedSlot")
+                | Q(flag__startswith="LowSlot"),
                 type__group__category_id=8,
-                parent__id__in=list(
-                    self.items.all().values_list('id', flat=True)
-                ) + [self.id]
-            ).order_by(
-                'flag'
-            ).all()
+                parent__id__in=list(self.items.all().values_list("id", flat=True))
+                + [self.id],
+            )
+            .order_by("flag")
+            .all()
         )
-
 
     def _slots(self, attribute_id, flag):
         slot_count = self.type.attributes.filter(attribute_id=attribute_id).first()
@@ -184,14 +198,10 @@ class Asset(models.Model):
         else:
             slot_count = 0
         slots = list(
-            self.items.filter(
-                flag__startswith=flag,
-                singleton=True
-            ).exclude(
-                type__group__category_id=8
-            ).order_by(
-                'flag'
-            ).all()
+            self.items.filter(flag__startswith=flag, singleton=True)
+            .exclude(type__group__category_id=8)
+            .order_by("flag")
+            .all()
         )
 
         for i in range(len(slots), int(slot_count)):
