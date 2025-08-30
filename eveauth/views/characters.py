@@ -1,6 +1,7 @@
 from datetime import timedelta
 
-from django.db.models import Sum
+from django.core.exceptions import ObjectDoesNotExist
+from django.db.models import QuerySet, Sum
 from django.http import HttpResponse
 from django.shortcuts import render, redirect
 from django.contrib import messages
@@ -11,7 +12,7 @@ from django.utils.timezone import now
 from alerts.models import Webhook
 from alerts.embeds import character_deleted
 
-from eveauth.models import Character, Asset
+from eveauth.models import Asset, Character, Notification
 from eveauth.forms import CharacterVisibleToForm
 
 
@@ -248,3 +249,26 @@ def assets_viewship(request, id):
         context = {"ship": ship, "view_ship": "assets_viewship"}
         return render(request, "eveauth/view_ship.html", context)
     return HttpResponse("ok")
+
+
+@login_required
+def notifications_view_list(request, char_id: int):
+    """
+    Show list of notifications for a single user.
+
+    Requires:
+        - User to be authenticated
+        - Character to exist
+
+    Returns:
+        - Rendered 'notifications_view.html'
+        - Plain HttpResponse if character doesn't exist
+    """
+    try:
+        character: Character = Character.objects.get(id=char_id)
+    except Character.DoesNotExist:
+        return HttpResponse("Does not exist")
+
+    notifications: QuerySet[Notification] = character.notifications.all()  # type: ignore
+    context = {"notifications": notifications}
+    return render(request, "notifications_view.html", context)
