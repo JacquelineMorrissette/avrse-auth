@@ -8,7 +8,9 @@ from sde.models import Type
 
 
 class Skill(models.Model):
-    character = models.ForeignKey(Character, related_name="skills", on_delete=models.CASCADE)
+    character = models.ForeignKey(
+        Character, related_name="skills", on_delete=models.CASCADE
+    )
     type = models.ForeignKey(Type, on_delete=models.PROTECT)
     trained_skill_level = models.IntegerField()
     active_skill_level = models.IntegerField()
@@ -20,8 +22,10 @@ class Skill(models.Model):
 
 
 class SkillTraining(models.Model):
-    character = models.ForeignKey(Character, related_name="training_skills", on_delete=models.PROTECT)
-    type = models.ForeignKey(Type, on_delete=models.ForeignKey)
+    character = models.ForeignKey(
+        Character, related_name="training_skills", on_delete=models.PROTECT
+    )
+    type = models.ForeignKey(Type, on_delete=models.CASCADE)
 
     start_sp = models.IntegerField(default=0)
     end_sp = models.IntegerField(default=0)
@@ -32,12 +36,15 @@ class SkillTraining(models.Model):
     ends = models.DateTimeField(null=True, default=None, db_index=True)
 
     class Meta:
-        ordering = ('position', )
+        ordering = ("position",)
 
     def percentage_complete(self):
-        total_seconds = (self.ends - self.starts).total_seconds()
-        current_seconds = (self.ends - now()).total_seconds()
-        return 100.0 / float(total_seconds) * current_seconds
+        if self.ends is not None or self.starts is not None:
+            total_seconds = (self.ends - self.starts).total_seconds()
+            current_seconds = (self.ends - now()).total_seconds()
+            return 100.0 / float(total_seconds) * current_seconds
+        else:
+            return 0
 
     def time_left(self):
         return self.ends - self.starts

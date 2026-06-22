@@ -7,4 +7,8 @@ celerybeat-schedule
 sqlite-latest.sqlite
 .vscode
 test.py
-auth/
+venv39/
+celery.log
+celery.pid
+celerybeat-schedule.db
+django_errors.log
